@@ -995,9 +995,9 @@ async function vLoadEmotes() {
   const fresh = vState.emotes.filter(vIsNew);
   const when = vState.emotesChecked ? new Date(vState.emotesChecked).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
   $("#vEmoteTxt").innerHTML = !vState.emotes.length
-    ? `Belum ada emote di toko ORNA EMOTE${when ? ` (dicek ${esc(when)})` : ""}. Emote baru muncul otomatis tiap jam.`
+    ? `Belum ada emote di toko ORNA EMOTE${when ? ` (diperbarui ${esc(when)})` : ""}. Emote baru muncul otomatis tiap jam.`
     : (fresh.length ? `<b style="color:var(--accent)">🆕 ${fresh.length} emote baru:</b> ${fresh.slice(0, 3).map(e => esc(e.name)).join(", ")}${fresh.length > 3 ? "…" : ""}`
-                    : `${vState.emotes.length} emote toko ORNA EMOTE`) + (when ? ` <span class="muted">· dicek ${esc(when)}</span>` : "");
+                    : `${vState.emotes.length} emote toko ORNA EMOTE`) + (when ? ` <span class="muted">· diperbarui ${esc(when)}</span>` : "");
   vRender();
 }
 async function vCheckEmotes() {
