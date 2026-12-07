@@ -36,7 +36,7 @@
   .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
   .grid2 { display: grid; grid-template-columns: 1.2fr 1fr; gap: 20px; }
   @media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } nav { margin-left: 0; } .bar { flex-wrap: wrap; } }
-  input[type=text], input[type=password], input[type=number], select {
+  input[type=text], input[type=password], input[type=number], select, textarea {
     background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 10px;
     padding: 9px 12px; font: inherit; width: 100%; }
   input[type=range] { width: 100%; accent-color: var(--accent); }
@@ -98,6 +98,7 @@
     <div class="logo">ORNA <span>Emote</span> Maker</div>
     <nav id="nav">
       <button data-tab="emote" class="active">🎞️ Emote</button>
+      <button data-tab="trend">🔥 Trend</button>
       <button data-tab="buat">➕ Buat emote</button>
       <button data-tab="proses">⚙️ Proses</button>
       <button data-tab="video">🎬 Video Promo</button>
@@ -242,12 +243,28 @@
   </section>
 
   <!-- RUNS -->
+  <section id="tab-trend" class="hidden">
+    <div class="row" style="margin-bottom:12px;flex-wrap:wrap;gap:8px">
+      <div><h1>Trend dance</h1><div class="muted small" id="trendInfo">Dance yang lagi trend, sound berbeda, badan terlihat jelas. Pilih yang mau dibuat emote.</div></div>
+      <select id="trendDay" style="margin-left:auto;max-width:180px"></select>
+      <button class="btn" id="refreshTrend">↻ Muat ulang</button>
+    </div>
+    <div class="gallery" id="trendList"></div>
+    <div class="card" style="margin-top:16px">
+      <h2 style="margin-top:0">Tambah link kandidat</h2>
+      <div class="muted small" style="margin-bottom:8px">Tempel link TikTok dance (boleh banyak, satu per baris). GitHub akan membaca sound &amp; jumlah view, mengecek badannya terlihat jelas (minimal sampai paha), lalu yang lolos masuk ke daftar di atas (±3–5 menit).</div>
+      <textarea id="trendLinks" rows="4" style="width:100%;font:inherit;resize:vertical" placeholder="https://www.tiktok.com/@nama/video/1234567890"></textarea>
+      <div class="row" style="margin-top:8px;gap:8px"><button class="btn primary" id="trendSend">🔎 Cek &amp; masukkan ke daftar</button><span class="small muted" id="trendMsg"></span></div>
+    </div>
+  </section>
+
   <section id="tab-proses" class="hidden">
     <div class="card">
       <div class="row" style="margin-bottom:10px">
         <div><h1>Proses</h1><div class="muted small">Riwayat pembuatan emote di GitHub Actions. Diperbarui otomatis.</div></div>
         <button class="btn" id="refreshRuns" style="margin-left:auto">↻ Muat ulang</button>
       </div>
+      <div id="pendingBox" class="hidden" style="margin-bottom:12px"></div>
       <div style="overflow-x:auto"><table>
         <thead><tr><th>Status</th><th>Keterangan</th><th>Dipicu</th><th>Mulai</th><th>Lama</th><th></th></tr></thead>
         <tbody id="runs"></tbody>
@@ -326,6 +343,7 @@ function showTab(name) {
   if (name === "emote") loadGallery();
   if (name === "setelan") loadBrand();
   if (name === "video") vLoad();
+  if (name === "trend") loadTrends();
   try { history.replaceState(null, "", "#" + name); } catch {}
 }
 function setConn(ok, text) { $("#connDot").classList.toggle("on", ok); $("#connText").textContent = text; }
@@ -734,9 +752,12 @@ async function loadRuns() {
       return `<tr><td>${runStatus(x)}</td><td>${esc(x.display_title)}<div class="small muted">${esc(x.name || "")}</div></td>
         <td class="small muted">${x.event === "push" ? "upload" : x.event === "workflow_dispatch" ? "manual" : esc(x.event)}</td>
         <td class="small">${fmtTime(started)}</td><td class="small">${fmtDur(end - new Date(started))}</td>
-        <td><a href="${esc(x.html_url)}" target="_blank" rel="noopener" class="small">log ↗</a></td></tr>`;
+        <td style="white-space:nowrap"><a href="${esc(x.html_url)}" target="_blank" rel="noopener" class="small">log ↗</a>
+          ${x.status === "completed" && ["failure", "cancelled", "timed_out", "startup_failure"].includes(x.conclusion)
+            ? ` <button class="btn" style="padding:3px 9px;font-size:12px" data-rerun="${x.id}">↻ Coba lagi</button>` : ""}</td></tr>`;
     }).join("") : `<tr><td colspan="6" class="empty">Belum ada proses.</td></tr>`;
     const active = runs.some(x => x.status !== "completed");
+    loadPending(runs);
     if (active || !document.querySelector("#tab-proses").classList.contains("hidden")) {
       state.runsTimer = setTimeout(() => {
         if (!document.querySelector("#tab-proses").classList.contains("hidden")) loadRuns();
@@ -745,6 +766,114 @@ async function loadRuns() {
     if (!active && state._hadActive) { toast("Proses selesai. Cek tab Emote.", "ok"); }
     state._hadActive = active;
   } catch (e) { tb.innerHTML = `<tr><td colspan="6">${esc(e.message)}</td></tr>`; }
+}
+
+// ---------- videos waiting for an emote + retry ----------
+const VIDEO_EXT = /\.(mp4|mov|m4v|webm|mkv|avi|url|link)$/i;
+async function loadPending(runs) {
+  const box = $("#pendingBox");
+  if (Date.now() - (state._pendAt || 0) < 25000 && state._pendHtml !== undefined) { box.innerHTML = state._pendHtml; box.classList.toggle("hidden", !state._pendHtml); return; }
+  state._pendAt = Date.now();
+  try {
+    const [ins, outs] = await Promise.all([listDir("input"), listDir("output")]);
+    const done = new Set(outs.filter(d => d.type === "dir").map(d => d.name));
+    const busy = runs.filter(x => x.status !== "completed").map(x => x.display_title || "");
+    const byName = {};
+    ins.filter(f => f.type === "file" && VIDEO_EXT.test(f.name)).forEach(f => {
+      const base = f.name.replace(/\.[^.]+$/, "");
+      if (!byName[base] || /\.(url|link)$/i.test(byName[base])) byName[base] = f.name;   // prefer the video file
+    });
+    const wait = Object.entries(byName).filter(([b]) => !done.has(b));
+    state._pendHtml = wait.length ? `<div class="small muted" style="margin-bottom:6px">Belum punya emote:</div><div class="chips">` + wait.map(([b, f]) =>
+      busy.some(t => t.includes(b)) ? `<span class="chip"><span class="spin"></span> ${esc(b)} — sedang diproses</span>`
+        : `<span class="chip warn">${esc(b)} <button class="btn" style="padding:2px 8px;font-size:12px;margin-left:6px" data-runvid="${esc(f)}">▶ Proses</button></span>`).join(" ") + `</div>` : "";
+  } catch { state._pendHtml = ""; }
+  box.innerHTML = state._pendHtml; box.classList.toggle("hidden", !state._pendHtml);
+}
+async function rerun(id, btn) {
+  btn.disabled = true;
+  try { await gh(repoPath(`/actions/runs/${id}/rerun`), { method: "POST" }); toast("Dijalankan ulang.", "ok"); setTimeout(loadRuns, 3000); }
+  catch (e) { toast(e.message, "bad"); btn.disabled = false; }
+}
+async function runVideo(file, btn) {
+  btn.disabled = true;
+  try {
+    await gh(repoPath(`/actions/workflows/${WORKFLOW}/dispatches`), { method: "POST", body: { ref: BRANCH, inputs: { video: file } } });
+    toast("Diproses: " + file, "ok"); state._pendAt = 0; setTimeout(loadRuns, 3000);
+  } catch (e) { toast(e.message, "bad"); btn.disabled = false; }
+}
+
+// ---------- trends ----------
+function fmtNum(n) { n = +n || 0; return n >= 1e6 ? (n / 1e6).toFixed(1).replace(".0", "") + " jt" : n >= 1e3 ? Math.round(n / 1e3) + " rb" : String(n); }
+async function loadTrends(day) {
+  if (!state.token) return;
+  const list = $("#trendList"), info = $("#trendInfo"), sel = $("#trendDay");
+  list.innerHTML = `<div class="empty card" style="grid-column:1/-1"><div class="spin"></div></div>`;
+  try {
+    let days = [];
+    try { days = JSON.parse(await rawFile("trends/index.json", "text")).hari || []; } catch {}
+    if (!days.length) {
+      list.innerHTML = `<div class="empty card" style="grid-column:1/-1">Belum ada daftar trend. Daftar dibuat otomatis tiap pagi, atau tempel link kandidat di bawah.</div>`;
+      sel.innerHTML = ""; return;
+    }
+    day = day || sel.value || days[0];
+    if (!days.includes(day)) day = days[0];
+    sel.innerHTML = days.map(d => `<option value="${esc(d)}"${d === day ? " selected" : ""}>${esc(new Date(d + "T00:00:00").toLocaleDateString("id-ID", { weekday: "short", day: "2-digit", month: "short" }))}</option>`).join("");
+    const data = JSON.parse(await rawFile(`trends/${day}.json`, "text"));
+    const items = data.items || []; state.trendItems = items;
+    const made = new Set();
+    try { (await listDir("input")).filter(f => /\.url$/i.test(f.name)).forEach(f => made.add(f.name)); } catch {}
+    info.textContent = `${items.length} trend · dicek ${data.dibuat || day} dari ${data.kandidat || 0} link kandidat`;
+    if (!items.length) { list.innerHTML = `<div class="empty card" style="grid-column:1/-1">Tidak ada video yang lolos hari ini (${(data.ditolak || []).length} ditolak). Tambah link kandidat di bawah.</div>`; return; }
+    list.innerHTML = items.map((t, i) => `<div class="emote">
+        <div class="thumb" data-cover="${esc(t.cover || "")}">${t.cover ? '<div class="spin"></div>' : "–"}</div>
+        <div class="body">
+          <div class="name" title="${esc(t.music)}">🎵 ${esc(t.music || "tanpa judul")}</div>
+          <div class="small muted">${esc(t.music_author || "")} · @${esc(t.author)}</div>
+          <div class="chips">
+            <span class="chip info">👁 ${fmtNum(t.plays)}</span><span class="chip">❤ ${fmtNum(t.likes)}</span>
+            <span class="chip">${esc(t.umur_hari)} hari lalu</span>
+            <span class="chip ${t.badan === "kaki" ? "ok" : "warn"}">${t.badan === "kaki" ? "✅ sampai kaki" : "sampai paha"}</span>
+            <span class="chip">${esc(t.orang)} orang</span>${t.duration ? `<span class="chip">${Math.round(t.duration)} dtk</span>` : ""}
+          </div>
+          ${t.desc ? `<div class="small muted" style="max-height:3.2em;overflow:hidden">${esc(t.desc)}</div>` : ""}
+          <div class="actions">
+            <a class="btn" style="text-decoration:none" href="${esc(t.url)}" target="_blank" rel="noopener">▶ Buka TikTok</a>
+            <button class="btn primary" data-trendmake="${i}">➕ Buat emote</button>
+          </div>
+        </div></div>`).join("");
+    const io = new IntersectionObserver(entries => entries.forEach(async en => {
+      if (!en.isIntersecting) return; io.unobserve(en.target);
+      const p = en.target.dataset.cover; if (!p) return;
+      try { const u = URL.createObjectURL(await rawFile(p)); state.blobUrls.push(u);
+            en.target.style.backgroundImage = `url("${u}")`; en.target.innerHTML = ""; }
+      catch { en.target.innerHTML = '<span class="small">sampul tidak ada</span>'; }
+    }), { rootMargin: "200px" });
+    list.querySelectorAll(".thumb[data-cover]").forEach(t => io.observe(t));
+  } catch (e) { info.textContent = e.message; list.innerHTML = ""; }
+}
+function trendMake(i) {
+  const t = (state.trendItems || [])[i]; if (!t) return;
+  showTab("buat"); setSrc("link");
+  $("#linkInput").value = t.url;
+  $("#nameInput").value = slugify("trend_" + (t.music || t.author)).slice(0, 40);
+  if (t.orang > 1) toast(`Video ini ada ${t.orang} orang — pilih orangnya di "Orang yang diambil".`);
+  updateSubmit();
+  $("#linkInput").dispatchEvent(new Event("input", { bubbles: true }));
+  toast("Link trend sudah diisi. Cek pengaturan lalu kirim.", "ok");
+}
+async function trendSend() {
+  const urls = [...new Set(($("#trendLinks").value.match(/https?:\/\/(?:www\.|vm\.|vt\.)?tiktok\.com\/\S+/gi) || []).map(u => u.split("?")[0]))];
+  const msg = $("#trendMsg");
+  if (!urls.length) { msg.textContent = "Tempel minimal 1 link TikTok."; return; }
+  const btn = $("#trendSend"); btn.disabled = true; msg.textContent = "Mengirim…";
+  try {
+    const stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
+    await commitFiles([{ path: `trends/kandidat/manual_${stamp}.txt`, base64: textB64(urls.join("\n") + "\n") }], `Link kandidat trend dari dashboard (${urls.length})`);
+    msg.textContent = `✅ ${urls.length} link dikirim. Hasil muncul di sini ±3–5 menit lagi.`; $("#trendLinks").value = "";
+    toast("Link kandidat terkirim.", "ok");
+  } catch (e) { msg.textContent = "❌ " + e.message; }
+  btn.disabled = false;
 }
 
 // ---------- events ----------
@@ -758,6 +887,9 @@ document.addEventListener("click", (e) => {
   else if (t.dataset.redo) redoDialog(t.dataset.redo, t.dataset.video);
   else if (t.dataset.promo) promoDialog(t.dataset.promo, parseInt(t.dataset.people, 10) || 0);
   else if (t.dataset.del) deleteDialog(t.dataset.del, t.dataset.video);
+  else if (t.dataset.rerun) rerun(t.dataset.rerun, t);
+  else if (t.dataset.runvid) runVideo(t.dataset.runvid, t);
+  else if (t.dataset.trendmake !== undefined) trendMake(parseInt(t.dataset.trendmake, 10));
   else if (t.hasAttribute("data-close")) closeModal();
 });
 $("#saveToken").onclick = async () => {
@@ -776,6 +908,9 @@ $("#saveToken").onclick = async () => {
 };
 $("#forgetToken").onclick = () => { lsSet(LS_TOKEN, ""); state.token = ""; setConn(false, "Belum terhubung"); $("#setupMsg").textContent = "Token dihapus dari browser ini."; };
 $("#refreshGallery").onclick = loadGallery;
+$("#refreshTrend").onclick = () => loadTrends();
+$("#trendDay").onchange = () => loadTrends($("#trendDay").value);
+$("#trendSend").onclick = trendSend;
 $("#bSave").onclick = saveBrand;
 $("#bLogoBtn").onclick = () => $("#bLogo").click();
 $("#bLogo").onchange = (e) => {
@@ -1064,7 +1199,7 @@ vState.dancers.push(vNewDancer()); vRender(); vBind();
   $("#repoInput").value = state.repo;
   updateSeg();
   const want = (location.hash || "#emote").slice(1);
-  if (await connect(false)) showTab(["emote", "buat", "proses", "setelan", "video"].includes(want) ? want : "emote");
+  if (await connect(false)) showTab(["emote", "trend", "buat", "proses", "setelan", "video"].includes(want) ? want : "emote");
 })();
 </script>
 </body>
