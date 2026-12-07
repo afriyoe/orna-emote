@@ -424,7 +424,7 @@ async function loadGallery() {
             ${ok ? `<button class="btn primary" data-dl="output/${esc(n)}/ORNA_${esc(n)}.rbxanim">⬇ .rbxanim</button>
                     <button class="btn" data-dl="output/${esc(n)}/ORNA_${esc(n)}.blend">.blend</button>
                     <button class="btn" data-play="output/${esc(n)}/preview.mp4">▶ Video</button>` : ""}
-            ${ok ? `<button class="btn" data-promo="${esc(n)}">🎬 Promo</button>` : ""}
+            ${ok ? `<button class="btn" data-promo="${esc(n)}" data-people="${esc(m.orang_di_video || "")}">🎬 Promo</button>` : ""}
             ${ok && m.promo?.file ? `<button class="btn" data-play="output/${esc(n)}/${esc(m.promo.file)}">▶ Promo</button>
                                      <button class="btn" data-dl="output/${esc(n)}/${esc(m.promo.file)}">⬇ Promo</button>` : ""}
             <button class="btn" data-redo="${esc(n)}" data-video="${esc(m.video || "")}">↻ Ulang</button>
@@ -544,7 +544,7 @@ async function saveBrand() {
 
 // ---------- promo ----------
 let promoFiles = [];
-async function promoDialog(name) {
+async function promoDialog(name, people = 0) {
   let existing = [], cfg = {};
   try { existing = (await listDir(`promo/${name}`)).filter(f => f.type === "file" && IMG_RE.test(f.name)); } catch {}
   try { cfg = parseSimpleYaml(await rawFile(`promo/${name}/promo.yml`, "text")); } catch {}
@@ -557,6 +557,11 @@ async function promoDialog(name) {
     <input type="file" id="pImgs" accept="image/png,image/jpeg,image/webp" multiple>
     <div class="row small muted" id="pImgInfo" style="margin-top:6px">${existing.length ? `Tersimpan: ${existing.length} gambar (pilih gambar baru untuk mengganti)` : "Belum ada gambar."}</div>
     <div class="row" id="pThumbs" style="margin-top:8px"></div>
+    <label class="f">Jumlah karakter menari</label>
+    <select id="pCount">${Array.from({ length: Math.min(4, people || 4) }, (_, i) => i + 1)
+        .map(k => `<option value="${k}" ${String(k) === String(cfg.jumlah_karakter || 1) ? "selected" : ""}>${k} karakter</option>`).join("")}</select>
+    <div class="small muted" style="margin-top:4px">${people ? `Terdeteksi ${people} orang di video, jadi maksimal ${Math.min(4, people)}.`
+        : "Jumlah orang di video belum diketahui. Dibatasi otomatis sesuai jumlah orang di video saat dibuat."}</div>
     <label class="row small" style="gap:6px;margin-top:12px"><input type="checkbox" id="pAudio" ${cfg.audio === "false" ? "" : "checked"}> Pakai audio dari video asli</label>
     <div class="row" style="margin-top:16px"><button class="btn primary" id="pGo">🎬 Buat video promo</button><button class="btn" data-close>Batal</button></div>
     <p class="small muted" id="pMsg"></p>`);
@@ -569,7 +574,7 @@ async function promoDialog(name) {
   $("#pGo").onclick = async () => {
     const go = $("#pGo"); go.disabled = true; $("#pMsg").textContent = "Mengirim…";
     try {
-      const yml = `# video promo (dashboard)\njudul_atas: ${yq($("#pTop").value.trim() || "NEW EMOTE")}\njudul: ${yq($("#pTitle").value.trim() || name)}\naudio: ${$("#pAudio").checked}\n`;
+      const yml = `# video promo (dashboard)\njudul_atas: ${yq($("#pTop").value.trim() || "NEW EMOTE")}\njudul: ${yq($("#pTitle").value.trim() || name)}\naudio: ${$("#pAudio").checked}\njumlah_karakter: ${parseInt($("#pCount").value, 10) || 1}\n`;
       const files = [{ path: `promo/${name}/promo.yml`, base64: textB64(yml + `# dibuat ${new Date().toISOString()}\n`) }];
       if (promoFiles.length) {
         existing.forEach(f => files.push({ path: f.path, delete: true }));
@@ -711,7 +716,7 @@ document.addEventListener("click", (e) => {
   else if (t.dataset.dl) download(t.dataset.dl, t);
   else if (t.dataset.play) playVideo(t.dataset.play);
   else if (t.dataset.redo) redoDialog(t.dataset.redo, t.dataset.video);
-  else if (t.dataset.promo) promoDialog(t.dataset.promo);
+  else if (t.dataset.promo) promoDialog(t.dataset.promo, parseInt(t.dataset.people, 10) || 0);
   else if (t.dataset.del) deleteDialog(t.dataset.del, t.dataset.video);
   else if (t.hasAttribute("data-close")) closeModal();
 });
