@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ORNA Emote Maker · Dashboard</title>
+<meta name="robots" content="noindex">
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --panel2: #1e222b; --line: #2a2f3a;
+    --text: #e8eaf0; --muted: #9aa3b2; --accent: #ff7a1a; --accent2: #ffb36b;
+    --ok: #35c46a; --warn: #f0b429; --bad: #ef4c4c; --info: #4ea1ff;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--accent2); }
+  button { font: inherit; cursor: pointer; }
+  header { position: sticky; top: 0; z-index: 10; background: rgba(15,17,21,.92); backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--line); }
+  .bar { max-width: 1180px; margin: 0 auto; padding: 12px 20px; display: flex; align-items: center; gap: 16px; }
+  .logo { font-weight: 800; letter-spacing: .5px; font-size: 18px; }
+  .logo span { color: var(--accent); }
+  nav { display: flex; gap: 4px; margin-left: 12px; flex-wrap: wrap; }
+  nav button { background: none; border: 0; color: var(--muted); padding: 8px 14px; border-radius: 10px; }
+  nav button.active { background: var(--panel2); color: var(--text); }
+  .conn { margin-left: auto; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--bad); display: inline-block; }
+  .dot.on { background: var(--ok); }
+  main { max-width: 1180px; margin: 0 auto; padding: 24px 20px 80px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
+  .card + .card { margin-top: 16px; }
+  h1 { font-size: 22px; margin: 0 0 6px; } h2 { font-size: 17px; margin: 0 0 12px; }
+  .muted { color: var(--muted); } .small { font-size: 13px; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  .grid2 { display: grid; grid-template-columns: 1.2fr 1fr; gap: 20px; }
+  @media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } nav { margin-left: 0; } .bar { flex-wrap: wrap; } }
+  input[type=text], input[type=password], input[type=number], select {
+    background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 10px;
+    padding: 9px 12px; font: inherit; width: 100%; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  label.f { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 6px; }
+  .btn { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 9px 16px; }
+  .btn:hover { border-color: #3a4150; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #1a0f05; font-weight: 700; }
+  .btn.primary:hover { background: #ff8c3a; }
+  .btn.danger { color: var(--bad); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .drop { border: 2px dashed var(--line); border-radius: var(--radius); padding: 34px; text-align: center; color: var(--muted);
+    transition: .15s; cursor: pointer; }
+  .drop.hover { border-color: var(--accent); color: var(--text); background: rgba(255,122,26,.06); }
+  video { width: 100%; max-height: 460px; background: #000; border-radius: 12px; }
+  .seg { position: relative; height: 10px; background: var(--panel2); border-radius: 6px; margin-top: 10px; }
+  .seg i { position: absolute; top: 0; bottom: 0; background: var(--accent); border-radius: 6px; opacity: .8; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line); }
+  .chip.ok { color: var(--ok); border-color: rgba(53,196,106,.35); }
+  .chip.warn { color: var(--warn); border-color: rgba(240,180,41,.35); }
+  .chip.bad { color: var(--bad); border-color: rgba(239,76,76,.35); }
+  .chip.info { color: var(--info); border-color: rgba(78,161,255,.35); }
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 16px; }
+  .emote { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
+  .emote .thumb { aspect-ratio: 9 / 8; background: #000 center/contain no-repeat; display: grid; place-items: center; color: var(--muted); }
+  .emote .body { padding: 14px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+  .emote .name { font-weight: 700; word-break: break-all; }
+  .emote .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; }
+  .emote .actions .btn { padding: 6px 10px; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); font-size: 14px; vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; }
+  .status { display: inline-flex; align-items: center; gap: 6px; }
+  .spin { width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: s 1s linear infinite; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  .progress { height: 8px; background: var(--panel2); border-radius: 6px; overflow: hidden; margin-top: 10px; }
+  .progress i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--panel2); border: 1px solid var(--line);
+    padding: 12px 18px; border-radius: 12px; z-index: 50; max-width: 90vw; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+  .toast.bad { border-color: var(--bad); } .toast.ok { border-color: var(--ok); }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: grid; place-items: center; z-index: 40; padding: 20px; }
+  .modal .card { max-width: 560px; width: 100%; max-height: 90vh; overflow: auto; }
+  .hidden { display: none !important; }
+  ol.steps { padding-left: 20px; margin: 8px 0; } ol.steps li { margin: 6px 0; }
+  code { background: var(--panel2); padding: 1px 6px; border-radius: 6px; font-size: 13px; }
+  .empty { text-align: center; padding: 40px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="logo">ORNA <span>Emote</span> Maker</div>
+    <nav id="nav">
+      <button data-tab="emote" class="active">🎞️ Emote</button>
+      <button data-tab="buat">➕ Buat emote</button>
+      <button data-tab="proses">⚙️ Proses</button>
+      <button data-tab="setelan">🔑 Setelan</button>
+    </nav>
+    <div class="conn"><span class="dot" id="connDot"></span><span id="connText">Belum terhubung</span></div>
+  </div>
+</header>
+
+<main>
+  <!-- SETUP -->
+  <section id="tab-setelan" class="hidden">
+    <div class="card">
+      <h1>Hubungkan ke repo GitHub</h1>
+      <p class="muted">Dashboard ini tidak menyimpan data. Video dan emote tetap di repo private kamu.
+        Token hanya disimpan di browser ini dan hanya dikirim ke <code>api.github.com</code>.</p>
+      <div class="grid2">
+        <div>
+          <label class="f">Repo (pemilik/nama)</label>
+          <input type="text" id="repoInput" placeholder="afriyoe/orna-emote-maker">
+          <label class="f">Token GitHub (fine-grained)</label>
+          <input type="password" id="tokenInput" placeholder="github_pat_..." autocomplete="off">
+          <div class="row" style="margin-top:14px">
+            <button class="btn primary" id="saveToken">Simpan & tes koneksi</button>
+            <button class="btn danger" id="forgetToken">Hapus token dari browser ini</button>
+          </div>
+          <p class="small muted" id="setupMsg"></p>
+        </div>
+        <div>
+          <h2>Cara membuat token (sekali saja)</h2>
+          <ol class="steps small">
+            <li>Buka <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com → Settings → Fine-grained tokens → Generate new token</a>.</li>
+            <li><b>Token name:</b> ORNA Dashboard · <b>Expiration:</b> sesuai keinginan (mis. 1 tahun).</li>
+            <li><b>Repository access:</b> <i>Only select repositories</i> → pilih <code>orna-emote-maker</code>.</li>
+            <li><b>Permissions → Repository:</b> <code>Contents</code> = Read and write, <code>Actions</code> = Read and write
+              (<code>Metadata</code> otomatis Read-only).</li>
+            <li>Klik <b>Generate token</b>, salin, tempel di kolom kiri.</li>
+          </ol>
+          <p class="small muted">Jangan bagikan token ke siapa pun. Kalau dipakai di HP/komputer lain, masukkan token di sana juga.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- GALLERY -->
+  <section id="tab-emote">
+    <div class="row" style="margin-bottom:16px">
+      <div><h1>Emote</h1><div class="muted small" id="galleryInfo">Memuat…</div></div>
+      <div style="margin-left:auto" class="row">
+        <button class="btn" id="refreshGallery">↻ Muat ulang</button>
+        <button class="btn primary" data-goto="buat">➕ Buat emote</button>
+      </div>
+    </div>
+    <div class="gallery" id="gallery"></div>
+  </section>
+
+  <!-- CREATE -->
+  <section id="tab-buat" class="hidden">
+    <div class="grid2">
+      <div class="card">
+        <h1>Video referensi</h1>
+        <div class="drop" id="drop">
+          <div style="font-size:34px">🎬</div>
+          <b>Tarik video ke sini</b> atau klik untuk memilih<br>
+          <span class="small">mp4 / mov / webm · maksimal 90 MB</span>
+          <input type="file" id="fileInput" accept="video/*,.mp4,.mov,.webm,.m4v,.mkv" class="hidden">
+        </div>
+        <div id="videoBox" class="hidden">
+          <video id="player" controls playsinline></video>
+          <div class="seg"><i id="segBar"></i></div>
+          <div class="row small muted" style="margin-top:8px">
+            <span id="vidInfo"></span>
+            <button class="btn" id="useNow" style="margin-left:auto">📍 Mulai dari detik ini</button>
+            <button class="btn" id="previewSeg">▶ Putar bagian terpilih</button>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <h1>Pengaturan emote</h1>
+        <label class="f">Nama emote (huruf, angka, - dan _)</label>
+        <input type="text" id="nameInput" placeholder="dance_viral">
+        <label class="f">Orang yang diambil</label>
+        <select id="orang">
+          <option value="terbesar">Paling besar / paling dekat kamera</option>
+          <option value="kanan">Paling kanan</option>
+          <option value="kiri">Paling kiri</option>
+          <option value="tengah">Paling tengah</option>
+        </select>
+        <label class="f">Bagian video</label>
+        <div class="row">
+          <label class="row small" style="gap:6px"><input type="checkbox" id="autoStart" checked> Otomatis pilih bagian paling aktif</label>
+        </div>
+        <div id="manualStart" class="hidden">
+          <label class="f">Mulai dari detik: <b id="startVal">0.0</b></label>
+          <input type="range" id="start" min="0" max="10" step="0.1" value="0">
+        </div>
+        <label class="f">Durasi: <b id="durVal">9.5</b> detik <span class="muted">(maks 9.9, syarat emote Roblox)</span></label>
+        <input type="range" id="durasi" min="1" max="9.9" step="0.1" value="9.5">
+        <label class="f">Geser badan kiri-kanan: <b id="geserVal">0.3</b> <span class="muted">(0 = diam di tempat)</span></label>
+        <input type="range" id="geser" min="0" max="1" step="0.05" value="0.3">
+        <label class="row small" style="gap:6px;margin-top:14px"><input type="checkbox" id="loop" checked> Loop (ujung disambung mulus ke awal)</label>
+        <div style="margin-top:18px">
+          <button class="btn primary" id="submit" disabled>⬆️ Upload & buat emote</button>
+          <div class="progress hidden" id="upProg"><i></i></div>
+          <p class="small muted" id="upMsg"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- RUNS -->
+  <section id="tab-proses" class="hidden">
+    <div class="card">
+      <div class="row" style="margin-bottom:10px">
+        <div><h1>Proses</h1><div class="muted small">Riwayat pembuatan emote di GitHub Actions. Diperbarui otomatis.</div></div>
+        <button class="btn" id="refreshRuns" style="margin-left:auto">↻ Muat ulang</button>
+      </div>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>Status</th><th>Keterangan</th><th>Dipicu</th><th>Mulai</th><th>Lama</th><th></th></tr></thead>
+        <tbody id="runs"></tbody>
+      </table></div>
+    </div>
+  </section>
+</main>
+
+<div class="modal hidden" id="modal"><div class="card" id="modalBody"></div></div>
+
+<script>
+"use strict";
+const API = "https://api.github.com";
+const WORKFLOW = "emote.yml";
+const BRANCH = "main";
+const MAX_MB = 90;
+const LS_TOKEN = "orna_dash_token", LS_REPO = "orna_dash_repo";
+const DEFAULT_REPO = "afriyoe/orna-emote-maker";
+const $ = (s) => document.querySelector(s);
+
+const state = { token: "", repo: DEFAULT_REPO, file: null, duration: 0, runsTimer: null, blobUrls: [] };
+
+// ---------- storage (guarded: some browsers block localStorage) ----------
+function lsGet(k) { try { return localStorage.getItem(k) || ""; } catch { return ""; } }
+function lsSet(k, v) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch {} }
+
+// ---------- UI helpers ----------
+function toast(msg, kind = "") {
+  const t = document.createElement("div");
+  t.className = "toast " + kind; t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), kind === "bad" ? 7000 : 4000);
+}
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function showTab(name) {
+  document.querySelectorAll("main > section").forEach(s => s.classList.toggle("hidden", s.id !== "tab-" + name));
+  document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+  if (name === "proses") loadRuns();
+  if (name === "emote") loadGallery();
+  try { history.replaceState(null, "", "#" + name); } catch {}
+}
+function setConn(ok, text) { $("#connDot").classList.toggle("on", ok); $("#connText").textContent = text; }
+function fmtDur(ms) { if (!(ms > 0)) return "–"; const s = Math.round(ms / 1000); return s < 60 ? s + " d" : Math.floor(s / 60) + " m " + (s % 60) + " d"; }
+function fmtTime(iso) { if (!iso) return "–"; const d = new Date(iso); return d.toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }); }
+function slugify(n) { return (n.replace(/\.[^.]+$/, "").toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 60)) || "emote"; }
+
+// ---------- GitHub API ----------
+class GhError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+async function gh(path, opts = {}) {
+  if (!state.token) throw new GhError(0, "Token belum diisi. Buka tab Setelan.");
+  const headers = { "Authorization": "Bearer " + state.token, "Accept": opts.accept || "application/vnd.github+json",
+                    "X-GitHub-Api-Version": "2022-11-28" };
+  if (opts.body) headers["Content-Type"] = "application/json";
+  let res;
+  try {
+    res = await fetch(path.startsWith("http") ? path : API + path,
+      { method: opts.method || "GET", headers, body: opts.body ? JSON.stringify(opts.body) : undefined, cache: "no-store" });
+  } catch (e) { throw new GhError(0, "Tidak bisa menghubungi GitHub. Cek koneksi internet."); }
+  if (res.status === 204) return null;
+  if (!res.ok) {
+    let msg = ""; try { msg = (await res.json()).message || ""; } catch {}
+    const human = {
+      401: "Token tidak valid atau sudah kedaluwarsa.",
+      403: "Token tidak punya izin untuk ini (cek izin Contents & Actions = Read and write).",
+      404: "Tidak ditemukan. Cek nama repo dan pastikan token boleh mengakses repo itu.",
+      409: "Repo masih kosong atau sedang ada perubahan lain. Coba lagi.",
+      422: "Permintaan ditolak GitHub: " + msg,
+    }[res.status];
+    throw new GhError(res.status, human || ("GitHub error " + res.status + ": " + msg));
+  }
+  if (opts.raw === "blob") return res.blob();
+  if (opts.raw === "text") return res.text();
+  return res.json();
+}
+const repoPath = (p = "") => `/repos/${state.repo}${p}`;
+const encPath = (p) => p.split("/").map(encodeURIComponent).join("/");
+async function rawFile(path, kind = "blob") {
+  return gh(repoPath(`/contents/${encPath(path)}?ref=${BRANCH}`), { accept: "application/vnd.github.raw", raw: kind });
+}
+async function listDir(path) {
+  try { const r = await gh(repoPath(`/contents/${encPath(path)}?ref=${BRANCH}`)); return Array.isArray(r) ? r : []; }
+  catch (e) { if (e.status === 404) return []; throw e; }
+}
+
+// Commit several file changes in ONE commit (one workflow run). files: [{path, base64}] or {path, delete:true}
+async function commitFiles(files, message, onProgress = () => {}) {
+  const blobs = [];
+  let done = 0;
+  for (const f of files) {
+    if (f.delete) { blobs.push({ path: f.path, mode: "100644", type: "blob", sha: null }); continue; }
+    const b = await gh(repoPath("/git/blobs"), { method: "POST", body: { content: f.base64, encoding: "base64" } });
+    blobs.push({ path: f.path, mode: "100644", type: "blob", sha: b.sha });
+    onProgress(++done / files.length * 0.8);
+  }
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    const ref = await gh(repoPath(`/git/ref/heads/${BRANCH}`));
+    const head = await gh(repoPath(`/git/commits/${ref.object.sha}`));
+    const tree = await gh(repoPath("/git/trees"), { method: "POST", body: { base_tree: head.tree.sha, tree: blobs } });
+    const commit = await gh(repoPath("/git/commits"), { method: "POST", body: { message, tree: tree.sha, parents: [ref.object.sha] } });
+    try {
+      await gh(repoPath(`/git/refs/heads/${BRANCH}`), { method: "PATCH", body: { sha: commit.sha, force: false } });
+      onProgress(1); return commit.sha;
+    } catch (e) {
+      if (e.status !== 422 || attempt === 4) throw e;   // someone pushed meanwhile (e.g. the bot) -> rebuild
+      await new Promise(r => setTimeout(r, 1500 * attempt));
+    }
+  }
+}
+function toBase64(buf) {
+  const bytes = new Uint8Array(buf); let bin = ""; const step = 0x8000;
+  for (let i = 0; i < bytes.length; i += step) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
+  return btoa(bin);
+}
+function textB64(s) { return toBase64(new TextEncoder().encode(s)); }
+
+// ---------- connect ----------
+async function connect(silent = false) {
+  if (!state.token) { setConn(false, "Belum terhubung"); if (!silent) showTab("setelan"); return false; }
+  try {
+    const r = await gh(repoPath(""));
+    setConn(true, r.full_name + (r.private ? " · private" : ""));
+    return true;
+  } catch (e) {
+    setConn(false, "Gagal terhubung");
+    if (!silent) { $("#setupMsg").textContent = e.message; showTab("setelan"); }
+    return false;
+  }
+}
+
+// ---------- gallery ----------
+function revokeBlobs() { state.blobUrls.forEach(u => URL.revokeObjectURL(u)); state.blobUrls = []; }
+function checkChips(checks) {
+  const label = { durasi_detik: "durasi", gerak_tercepat_stud_per_frame: "kecepatan", geser_badan_maks_stud: "geser", sambungan_loop_derajat: "loop" };
+  return Object.entries(checks || {}).map(([k, c]) => {
+    const cls = !c.ok ? "bad" : (c.warn ? "warn" : "ok");
+    return `<span class="chip ${cls}" title="${esc(k)}: ${esc(c.value)} (batas ${esc(c.limit)})">${esc(label[k] || k)} ${esc(c.value)}</span>`;
+  }).join("");
+}
+function overall(m) {
+  if (m.status !== "ok") return ["bad", "❌ Gagal"];
+  const cs = Object.values(m.validation?.checks || {});
+  if (cs.some(c => !c.ok)) return ["bad", "❌ Tidak lolos"];
+  if (cs.some(c => c.warn)) return ["warn", "⚠️ Cek dulu"];
+  return ["ok", "✅ Siap upload"];
+}
+async function loadGallery() {
+  if (!state.token) return;
+  const g = $("#gallery"); $("#galleryInfo").textContent = "Memuat…";
+  try {
+    const dirs = (await listDir("output")).filter(d => d.type === "dir");
+    const metas = (await Promise.all(dirs.map(async d => {
+      try { return JSON.parse(await rawFile(`output/${d.name}/meta.json`, "text")); } catch { return null; }
+    }))).filter(Boolean).sort((a, b) => String(b.created).localeCompare(String(a.created)));
+    revokeBlobs();
+    $("#galleryInfo").textContent = metas.length ? `${metas.length} emote` : "Belum ada emote";
+    if (!metas.length) { g.innerHTML = `<div class="empty card" style="grid-column:1/-1">Belum ada emote.<br><br><button class="btn primary" data-goto="buat">➕ Buat emote pertama</button></div>`; return; }
+    g.innerHTML = metas.map(m => {
+      const [cls, txt] = overall(m); const n = m.name; const seg = m.segment || {};
+      const ok = m.status === "ok";
+      return `<div class="emote" data-name="${esc(n)}">
+        <div class="thumb" data-gif="${ok ? esc(`output/${n}/preview.gif`) : ""}">${ok ? '<div class="spin"></div>' : "–"}</div>
+        <div class="body">
+          <div class="name">${esc(n)}</div>
+          <div class="chips"><span class="chip ${cls}">${txt}</span>
+            ${ok ? `<span class="chip info">${esc(seg.start_s)}–${esc(seg.end_s)} s</span><span class="chip">orang: ${esc(m.settings?.orang)}</span>` : ""}</div>
+          ${ok ? `<div class="chips">${checkChips(m.validation?.checks)}</div>` : `<div class="small" style="color:var(--bad)">${esc(m.error || "")}</div>`}
+          ${(m.turns_repaired || []).length ? `<div class="small muted">🔄 ${m.turns_repaired.map(t => `${esc(t.turn_deg)}° di ${esc(t.start_s)}s`).join(", ")}</div>` : ""}
+          <div class="small muted">${esc(m.created || "")}</div>
+          <div class="actions">
+            ${ok ? `<button class="btn primary" data-dl="output/${esc(n)}/ORNA_${esc(n)}.rbxanim">⬇ .rbxanim</button>
+                    <button class="btn" data-dl="output/${esc(n)}/ORNA_${esc(n)}.blend">.blend</button>
+                    <button class="btn" data-play="output/${esc(n)}/preview.mp4">▶ Video</button>` : ""}
+            <button class="btn" data-redo="${esc(n)}" data-video="${esc(m.video || "")}">↻ Ulang</button>
+            <button class="btn danger" data-del="${esc(n)}" data-video="${esc(m.video || "")}">🗑</button>
+          </div>
+        </div></div>`;
+    }).join("");
+    // lazy-load GIF previews (private repo -> fetch with token)
+    const io = new IntersectionObserver(entries => entries.forEach(async en => {
+      if (!en.isIntersecting) return; io.unobserve(en.target);
+      const p = en.target.dataset.gif; if (!p) return;
+      try { const u = URL.createObjectURL(await rawFile(p)); state.blobUrls.push(u);
+            en.target.style.backgroundImage = `url("${u}")`; en.target.innerHTML = ""; }
+      catch { en.target.innerHTML = '<span class="small">preview tidak tersedia</span>'; }
+    }), { rootMargin: "200px" });
+    g.querySelectorAll(".thumb[data-gif]").forEach(t => io.observe(t));
+  } catch (e) { $("#galleryInfo").textContent = e.message; g.innerHTML = ""; }
+}
+async function download(path, btn) {
+  const old = btn.textContent; btn.disabled = true; btn.textContent = "…";
+  try {
+    const blob = await rawFile(path);
+    const u = URL.createObjectURL(blob); const a = document.createElement("a");
+    a.href = u; a.download = path.split("/").pop(); document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 30000);
+  } catch (e) { toast(e.message, "bad"); }
+  btn.disabled = false; btn.textContent = old;
+}
+async function playVideo(path) {
+  modal(`<h2>Preview</h2><div class="row"><div class="spin"></div> Memuat video…</div>`);
+  try {
+    const u = URL.createObjectURL(await rawFile(path)); state.blobUrls.push(u);
+    modal(`<h2>Preview: kiri video asli, kanan rig ORNA</h2><video src="${u}" controls autoplay loop playsinline></video>
+           <div class="row" style="margin-top:12px"><button class="btn" data-close>Tutup</button></div>`);
+  } catch (e) { modal(`<p>${esc(e.message)}</p><button class="btn" data-close>Tutup</button>`); }
+}
+function modal(html) { $("#modalBody").innerHTML = html; $("#modal").classList.remove("hidden"); }
+function closeModal() { $("#modal").classList.add("hidden"); $("#modalBody").innerHTML = ""; }
+
+function redoDialog(name, video) {
+  if (!video) { toast("Video sumber untuk emote ini tidak diketahui.", "bad"); return; }
+  modal(`<h2>Proses ulang: ${esc(name)}</h2>
+    <p class="small muted">Kosongkan kolom untuk memakai pengaturan yang tersimpan.</p>
+    <label class="f">Orang</label><select id="rOrang"><option value="">(tetap)</option><option>terbesar</option><option>kanan</option><option>kiri</option><option>tengah</option></select>
+    <label class="f">Mulai (detik atau auto)</label><input type="text" id="rMulai" placeholder="(tetap)">
+    <label class="f">Durasi (maks 9.9)</label><input type="number" id="rDur" min="1" max="9.9" step="0.1" placeholder="(tetap)">
+    <label class="f">Loop</label><select id="rLoop"><option value="">(tetap)</option><option value="true">ya</option><option value="false">tidak</option></select>
+    <div class="row" style="margin-top:16px"><button class="btn primary" id="rGo">↻ Proses ulang</button><button class="btn" data-close>Batal</button></div>`);
+  $("#rGo").onclick = async () => {
+    const inputs = { video: video.split("/").pop() };
+    const o = $("#rOrang").value, mu = $("#rMulai").value.trim(), du = $("#rDur").value.trim(), lo = $("#rLoop").value;
+    if (o) inputs.orang = o; if (mu) inputs.mulai = mu;
+    if (du) inputs.durasi = String(Math.min(9.9, Math.max(1, parseFloat(du) || 9.5)));
+    if (lo) inputs.loop = lo;
+    try {
+      await gh(repoPath(`/actions/workflows/${WORKFLOW}/dispatches`), { method: "POST", body: { ref: BRANCH, inputs } });
+      closeModal(); toast("Proses ulang dimulai. Pantau di tab Proses.", "ok"); setTimeout(() => showTab("proses"), 800);
+    } catch (e) { toast(e.message, "bad"); }
+  };
+}
+function deleteDialog(name, video) {
+  modal(`<h2>Hapus emote "${esc(name)}"?</h2>
+    <p>Ini menghapus folder <code>output/${esc(name)}</code>${video ? ` dan video <code>${esc(video)}</code> beserta pengaturannya` : ""} dari repo.</p>
+    <p class="small muted">File lama masih bisa dipulihkan dari riwayat commit GitHub, tapi tidak lewat dashboard ini.</p>
+    <div class="row" style="margin-top:16px"><button class="btn danger" id="dGo">🗑 Ya, hapus</button><button class="btn" data-close>Batal</button></div>`);
+  $("#dGo").onclick = async () => {
+    $("#dGo").disabled = true; $("#dGo").textContent = "Menghapus…";
+    try {
+      const files = (await listDir(`output/${name}`)).filter(f => f.type === "file").map(f => ({ path: f.path, delete: true }));
+      if (video) {
+        const base = video.replace(/\.[^.]+$/, "");
+        const inputs = await listDir("input");
+        inputs.filter(f => f.type === "file" && (f.path === video || f.path === base + ".yml" || f.path === base + ".yaml"))
+              .forEach(f => files.push({ path: f.path, delete: true }));
+      }
+      if (!files.length) throw new Error("Tidak ada file untuk dihapus.");
+      await commitFiles(files, `Hapus emote ${name} (dashboard)`);
+      closeModal(); toast("Emote dihapus.", "ok"); loadGallery();
+    } catch (e) { toast(e.message, "bad"); $("#dGo").disabled = false; $("#dGo").textContent = "🗑 Ya, hapus"; }
+  };
+}
+
+// ---------- create ----------
+function updateSeg() {
+  const d = state.duration || 0, auto = $("#autoStart").checked;
+  const dur = Math.min(parseFloat($("#durasi").value), d || 9.9);
+  const st = auto ? 0 : Math.min(parseFloat($("#start").value), Math.max(0, d - dur));
+  $("#startVal").textContent = st.toFixed(1); $("#durVal").textContent = parseFloat($("#durasi").value).toFixed(1);
+  $("#geserVal").textContent = parseFloat($("#geser").value).toFixed(2);
+  const bar = $("#segBar");
+  if (!d || auto) { bar.style.left = "0"; bar.style.width = auto ? "100%" : "0"; bar.style.opacity = auto ? ".25" : ".8"; return; }
+  bar.style.opacity = ".8"; bar.style.left = (st / d * 100) + "%"; bar.style.width = (dur / d * 100) + "%";
+}
+function pickFile(f) {
+  if (!f) return;
+  if (!/^video\//.test(f.type) && !/\.(mp4|mov|webm|m4v|mkv)$/i.test(f.name)) { toast("File harus video (mp4/mov/webm).", "bad"); return; }
+  if (f.size > MAX_MB * 1024 * 1024) { toast(`Video terlalu besar (${(f.size / 1048576).toFixed(0)} MB). Maksimal ${MAX_MB} MB.`, "bad"); return; }
+  state.file = f;
+  const p = $("#player"); if (p.src) URL.revokeObjectURL(p.src);
+  p.src = URL.createObjectURL(f);
+  $("#videoBox").classList.remove("hidden"); $("#drop").classList.add("hidden");
+  if (!$("#nameInput").value) $("#nameInput").value = slugify(f.name);
+  $("#submit").disabled = false;
+  $("#vidInfo").textContent = `${f.name} · ${(f.size / 1048576).toFixed(1)} MB`;
+}
+async function submit() {
+  if (!state.file) return;
+  if (!state.token) { showTab("setelan"); return; }
+  const name = slugify($("#nameInput").value || state.file.name);
+  const ext = (state.file.name.match(/\.[^.]+$/) || [".mp4"])[0].toLowerCase();
+  const btn = $("#submit"), prog = $("#upProg"), bar = prog.querySelector("i"), msg = $("#upMsg");
+  btn.disabled = true; prog.classList.remove("hidden"); bar.style.width = "3%";
+  try {
+    msg.textContent = "Mengecek nama…";
+    const existing = (await listDir("input")).map(f => f.name.replace(/\.[^.]+$/, ""));
+    const outs = (await listDir("output")).map(f => f.name);
+    let final = name, i = 2;
+    while (existing.includes(final) || outs.includes(final)) final = `${name}-${i++}`;
+    const auto = $("#autoStart").checked;
+    const dur = Math.min(9.9, parseFloat($("#durasi").value));
+    const st = auto ? "auto" : Math.max(0, Math.min(parseFloat($("#start").value), Math.max(0, (state.duration || 0) - 1))).toFixed(1);
+    const yml = `# dibuat dari dashboard\norang: ${$("#orang").value}\nmulai: ${st}\ndurasi: ${dur.toFixed(1)}\nloop: ${$("#loop").checked}\ngeser_badan: ${parseFloat($("#geser").value).toFixed(2)}\n`;
+    msg.textContent = "Membaca video…";
+    const b64 = toBase64(await state.file.arrayBuffer()); bar.style.width = "10%";
+    msg.textContent = "Mengupload ke GitHub… (video besar bisa 1–2 menit)";
+    await commitFiles([{ path: `input/${final}${ext}`, base64: b64 }, { path: `input/${final}.yml`, base64: textB64(yml) }],
+      `Video baru dari dashboard: ${final}`, p => { bar.style.width = (10 + p * 90) + "%"; });
+    msg.innerHTML = `✅ Terupload sebagai <b>${esc(final)}</b>. GitHub sedang membuat emote (±4 menit).`;
+    toast("Upload berhasil, proses dimulai.", "ok");
+    resetCreate(false);
+    setTimeout(() => showTab("proses"), 1200);
+  } catch (e) { msg.textContent = "❌ " + e.message; toast(e.message, "bad"); btn.disabled = false; }
+}
+function resetCreate(clearMsg = true) {
+  state.file = null; state.duration = 0;
+  const p = $("#player"); if (p.src) URL.revokeObjectURL(p.src); p.removeAttribute("src"); p.load();
+  $("#videoBox").classList.add("hidden"); $("#drop").classList.remove("hidden");
+  $("#nameInput").value = ""; $("#submit").disabled = true; $("#fileInput").value = "";
+  $("#upProg").classList.add("hidden"); $("#upProg").querySelector("i").style.width = "0";
+  if (clearMsg) $("#upMsg").textContent = "";
+}
+
+// ---------- runs ----------
+function runStatus(r) {
+  if (r.status !== "completed") return `<span class="status"><span class="spin"></span>${r.status === "queued" ? "Antre" : "Berjalan"}</span>`;
+  return { success: '<span class="chip ok">✅ Berhasil</span>', failure: '<span class="chip bad">❌ Gagal</span>',
+           cancelled: '<span class="chip">⏹ Dibatalkan</span>', skipped: '<span class="chip">Dilewati</span>' }[r.conclusion]
+         || `<span class="chip">${esc(r.conclusion)}</span>`;
+}
+async function loadRuns() {
+  if (!state.token) return;
+  clearTimeout(state.runsTimer);
+  const tb = $("#runs");
+  try {
+    const r = await gh(repoPath(`/actions/workflows/${WORKFLOW}/runs?per_page=15`));
+    const runs = r.workflow_runs || [];
+    tb.innerHTML = runs.length ? runs.map(x => {
+      const started = x.run_started_at || x.created_at;
+      const end = x.status === "completed" ? new Date(x.updated_at) : new Date();
+      return `<tr><td>${runStatus(x)}</td><td>${esc(x.display_title)}</td>
+        <td class="small muted">${x.event === "push" ? "upload" : x.event === "workflow_dispatch" ? "manual" : esc(x.event)}</td>
+        <td class="small">${fmtTime(started)}</td><td class="small">${fmtDur(end - new Date(started))}</td>
+        <td><a href="${esc(x.html_url)}" target="_blank" rel="noopener" class="small">log ↗</a></td></tr>`;
+    }).join("") : `<tr><td colspan="6" class="empty">Belum ada proses.</td></tr>`;
+    const active = runs.some(x => x.status !== "completed");
+    if (active || !document.querySelector("#tab-proses").classList.contains("hidden")) {
+      state.runsTimer = setTimeout(() => {
+        if (!document.querySelector("#tab-proses").classList.contains("hidden")) loadRuns();
+      }, active ? 10000 : 30000);
+    }
+    if (!active && state._hadActive) { toast("Proses selesai. Cek tab Emote.", "ok"); }
+    state._hadActive = active;
+  } catch (e) { tb.innerHTML = `<tr><td colspan="6">${esc(e.message)}</td></tr>`; }
+}
+
+// ---------- events ----------
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("button, [data-goto]"); if (!t) {
+    if (e.target.id === "modal") closeModal(); return; }
+  if (t.dataset.tab) showTab(t.dataset.tab);
+  else if (t.dataset.goto) showTab(t.dataset.goto);
+  else if (t.dataset.dl) download(t.dataset.dl, t);
+  else if (t.dataset.play) playVideo(t.dataset.play);
+  else if (t.dataset.redo) redoDialog(t.dataset.redo, t.dataset.video);
+  else if (t.dataset.del) deleteDialog(t.dataset.del, t.dataset.video);
+  else if (t.hasAttribute("data-close")) closeModal();
+});
+$("#saveToken").onclick = async () => {
+  const tok = $("#tokenInput").value.trim(), repo = ($("#repoInput").value.trim() || DEFAULT_REPO).replace(/^https?:\/\/github\.com\//, "").replace(/\/$/, "");
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) { $("#setupMsg").textContent = "Format repo harus pemilik/nama."; return; }
+  if (!tok) { $("#setupMsg").textContent = "Isi token dulu."; return; }
+  state.token = tok; state.repo = repo; $("#setupMsg").textContent = "Mengetes…";
+  if (await connect(true)) {
+    lsSet(LS_TOKEN, tok); lsSet(LS_REPO, repo); $("#tokenInput").value = "";
+    $("#setupMsg").textContent = "✅ Terhubung. Token tersimpan di browser ini."; toast("Terhubung ke " + repo, "ok");
+    setTimeout(() => showTab("emote"), 700);
+  } else {
+    try { await gh(repoPath("")); } catch (e) { $("#setupMsg").textContent = "❌ " + e.message; }
+    state.token = lsGet(LS_TOKEN);
+  }
+};
+$("#forgetToken").onclick = () => { lsSet(LS_TOKEN, ""); state.token = ""; setConn(false, "Belum terhubung"); $("#setupMsg").textContent = "Token dihapus dari browser ini."; };
+$("#refreshGallery").onclick = loadGallery;
+$("#refreshRuns").onclick = loadRuns;
+const drop = $("#drop");
+drop.onclick = () => $("#fileInput").click();
+$("#fileInput").onchange = (e) => pickFile(e.target.files[0]);
+["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("hover"); }));
+["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("hover"); }));
+drop.addEventListener("drop", e => pickFile(e.dataTransfer.files[0]));
+$("#player").addEventListener("loadedmetadata", () => {
+  const d = $("#player").duration; state.duration = isFinite(d) ? d : 0;
+  $("#start").max = Math.max(0, state.duration - 1).toFixed(1);
+  $("#vidInfo").textContent += ` · ${state.duration.toFixed(1)} detik`;
+  updateSeg();
+});
+$("#autoStart").onchange = () => { $("#manualStart").classList.toggle("hidden", $("#autoStart").checked); updateSeg(); };
+["start", "durasi", "geser"].forEach(id => $("#" + id).addEventListener("input", updateSeg));
+$("#start").addEventListener("input", () => { const p = $("#player"); if (p.readyState) p.currentTime = parseFloat($("#start").value); });
+$("#useNow").onclick = () => {
+  $("#autoStart").checked = false; $("#manualStart").classList.remove("hidden");
+  $("#start").value = Math.min($("#player").currentTime, Math.max(0, state.duration - 1)).toFixed(1); updateSeg();
+};
+let segStop = null;
+$("#previewSeg").onclick = () => {
+  const p = $("#player"); const auto = $("#autoStart").checked;
+  const st = auto ? 0 : parseFloat($("#start").value); const dur = parseFloat($("#durasi").value);
+  p.currentTime = st; p.play();
+  if (segStop) p.removeEventListener("timeupdate", segStop);
+  segStop = () => { if (p.currentTime >= st + dur) { p.pause(); p.removeEventListener("timeupdate", segStop); } };
+  p.addEventListener("timeupdate", segStop);
+  if (auto) toast("Mode otomatis: bagian dipilih GitHub. Matikan 'Otomatis' untuk memilih sendiri.");
+};
+$("#nameInput").addEventListener("blur", () => { if ($("#nameInput").value) $("#nameInput").value = slugify($("#nameInput").value); });
+$("#submit").onclick = submit;
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+
+// ---------- init ----------
+(async function init() {
+  state.token = lsGet(LS_TOKEN); state.repo = lsGet(LS_REPO) || DEFAULT_REPO;
+  $("#repoInput").value = state.repo;
+  updateSeg();
+  const want = (location.hash || "#emote").slice(1);
+  if (await connect(false)) showTab(["emote", "buat", "proses", "setelan"].includes(want) ? want : "emote");
+})();
+</script>
+</body>
+</html>
