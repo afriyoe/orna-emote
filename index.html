@@ -61,7 +61,14 @@
   .chip.info { color: var(--info); border-color: rgba(78,161,255,.35); }
   .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 16px; }
   .emote { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
-  .emote .thumb { aspect-ratio: 9 / 8; background: #000 center/contain no-repeat; display: grid; place-items: center; color: var(--muted); }
+  .emote .thumb { aspect-ratio: 9 / 8; background: #000 center/contain no-repeat; display: grid; place-items: center; color: var(--muted); position: relative; }
+  .emote .thumb.playable { cursor: pointer; }
+  .emote .thumb.playable::after { content: "▶"; position: absolute; width: 54px; height: 54px; border-radius: 50%; background: rgba(0,0,0,.55);
+    color: #fff; display: grid; place-items: center; font-size: 22px; opacity: 0; transition: .15s; }
+  .emote .thumb.playable:hover::after { opacity: 1; }
+  .seg-toggle { display: inline-flex; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 4px; gap: 4px; margin-bottom: 14px; }
+  .seg-toggle button { background: none; border: 0; color: var(--muted); padding: 7px 14px; border-radius: 9px; }
+  .seg-toggle button.on { background: var(--accent); color: #1a0f05; font-weight: 700; }
   .emote .body { padding: 14px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
   .emote .name { font-weight: 700; word-break: break-all; }
   .emote .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; }
@@ -151,6 +158,16 @@
     <div class="grid2">
       <div class="card">
         <h1>Video referensi</h1>
+        <div class="seg-toggle" id="srcToggle">
+          <button data-src="file" class="on">📁 File video</button>
+          <button data-src="link">🔗 Link TikTok</button>
+        </div>
+        <div id="linkBox" class="hidden">
+          <label class="f">Tempel link video TikTok</label>
+          <input type="text" id="linkInput" placeholder="https://www.tiktok.com/@nama/video/1234567890" inputmode="url">
+          <p class="small muted">GitHub akan men-download videonya otomatis (seperti Snaptik). Video harus publik.
+            Link pendek <code>vt.tiktok.com/…</code> juga bisa. Detik mulai bisa diisi manual di kanan, atau biarkan otomatis.</p>
+        </div>
         <div class="drop" id="drop">
           <div style="font-size:34px">🎬</div>
           <b>Tarik video ke sini</b> atau klik untuk memilih<br>
@@ -185,6 +202,7 @@
         <div id="manualStart" class="hidden">
           <label class="f">Mulai dari detik: <b id="startVal">0.0</b></label>
           <input type="range" id="start" min="0" max="10" step="0.1" value="0">
+          <input type="number" id="startNum" min="0" step="0.1" value="0" class="hidden" placeholder="contoh 14.5">
         </div>
         <label class="f">Durasi: <b id="durVal">9.5</b> detik <span class="muted">(maks 9.9, syarat emote Roblox)</span></label>
         <input type="range" id="durasi" min="1" max="9.9" step="0.1" value="9.5">
@@ -227,7 +245,7 @@ const LS_TOKEN = "orna_dash_token", LS_REPO = "orna_dash_repo";
 const DEFAULT_REPO = "afriyoe/orna-emote-maker";
 const $ = (s) => document.querySelector(s);
 
-const state = { token: "", repo: DEFAULT_REPO, file: null, duration: 0, runsTimer: null, blobUrls: [] };
+const state = { token: "", repo: DEFAULT_REPO, file: null, duration: 0, runsTimer: null, blobUrls: [], src: "file" };
 
 // ---------- storage (guarded: some browsers block localStorage) ----------
 function lsGet(k) { try { return localStorage.getItem(k) || ""; } catch { return ""; } }
@@ -366,11 +384,12 @@ async function loadGallery() {
       const [cls, txt] = overall(m); const n = m.name; const seg = m.segment || {};
       const ok = m.status === "ok";
       return `<div class="emote" data-name="${esc(n)}">
-        <div class="thumb" data-gif="${ok ? esc(`output/${n}/preview.gif`) : ""}">${ok ? '<div class="spin"></div>' : "–"}</div>
+        <div class="thumb${ok ? " playable" : ""}" data-gif="${ok ? esc(`output/${n}/preview.gif`) : ""}" ${ok ? `data-play="output/${esc(n)}/preview.mp4" title="Klik untuk putar preview"` : ""}>${ok ? '<div class="spin"></div>' : "–"}</div>
         <div class="body">
           <div class="name">${esc(n)}</div>
           <div class="chips"><span class="chip ${cls}">${txt}</span>
-            ${ok ? `<span class="chip info">${esc(seg.start_s)}–${esc(seg.end_s)} s</span><span class="chip">orang: ${esc(m.settings?.orang)}</span>` : ""}</div>
+            ${ok ? `<span class="chip info">${esc(seg.start_s)}–${esc(seg.end_s)} s</span><span class="chip">orang: ${esc(m.settings?.orang)}</span>` : ""}
+            ${m.source_url && /^https?:\/\//i.test(m.source_url) ? `<a class="chip info" href="${esc(m.source_url)}" target="_blank" rel="noopener">🔗 sumber</a>` : ""}</div>
           ${ok ? `<div class="chips">${checkChips(m.validation?.checks)}</div>` : `<div class="small" style="color:var(--bad)">${esc(m.error || "")}</div>`}
           ${(m.turns_repaired || []).length ? `<div class="small muted">🔄 ${m.turns_repaired.map(t => `${esc(t.turn_deg)}° di ${esc(t.start_s)}s`).join(", ")}</div>` : ""}
           <div class="small muted">${esc(m.created || "")}</div>
@@ -459,10 +478,29 @@ function deleteDialog(name, video) {
 }
 
 // ---------- create ----------
+function setSrc(src) {
+  state.src = src;
+  document.querySelectorAll("#srcToggle button").forEach(b => b.classList.toggle("on", b.dataset.src === src));
+  const link = src === "link";
+  $("#linkBox").classList.toggle("hidden", !link);
+  $("#drop").classList.toggle("hidden", link || !!state.file);
+  $("#videoBox").classList.toggle("hidden", link || !state.file);
+  $("#start").classList.toggle("hidden", link); $("#startNum").classList.toggle("hidden", !link);
+  updateSubmit(); updateSeg();
+}
+function parseLink(v) {
+  v = (v || "").trim(); const m = v.match(/https?:\/\/\S+/i); if (!m) return null;
+  try { const u = new URL(m[0]); return /(^|\.)tiktok\.com$/i.test(u.hostname) ? u.href : null; } catch { return null; }
+}
+function linkName(url) { const id = (url.match(/video\/(\d+)/) || [])[1]; return id ? "tiktok_" + id.slice(-8) : "tiktok_" + Date.now().toString().slice(-6); }
+function updateSubmit() {
+  $("#submit").disabled = state.src === "link" ? !parseLink($("#linkInput").value) : !state.file;
+}
 function updateSeg() {
   const d = state.duration || 0, auto = $("#autoStart").checked;
   const dur = Math.min(parseFloat($("#durasi").value), d || 9.9);
-  const st = auto ? 0 : Math.min(parseFloat($("#start").value), Math.max(0, d - dur));
+  const st = auto ? 0 : (state.src === "link" ? Math.max(0, parseFloat($("#startNum").value) || 0)
+                                               : Math.min(parseFloat($("#start").value), Math.max(0, d - dur)));
   $("#startVal").textContent = st.toFixed(1); $("#durVal").textContent = parseFloat($("#durasi").value).toFixed(1);
   $("#geserVal").textContent = parseFloat($("#geser").value).toFixed(2);
   const bar = $("#segBar");
@@ -478,14 +516,16 @@ function pickFile(f) {
   p.src = URL.createObjectURL(f);
   $("#videoBox").classList.remove("hidden"); $("#drop").classList.add("hidden");
   if (!$("#nameInput").value) $("#nameInput").value = slugify(f.name);
-  $("#submit").disabled = false;
+  updateSubmit();
   $("#vidInfo").textContent = `${f.name} · ${(f.size / 1048576).toFixed(1)} MB`;
 }
 async function submit() {
-  if (!state.file) return;
+  const isLink = state.src === "link";
+  const url = isLink ? parseLink($("#linkInput").value) : null;
+  if (isLink ? !url : !state.file) { toast(isLink ? "Link TikTok tidak valid." : "Pilih video dulu.", "bad"); return; }
   if (!state.token) { showTab("setelan"); return; }
-  const name = slugify($("#nameInput").value || state.file.name);
-  const ext = (state.file.name.match(/\.[^.]+$/) || [".mp4"])[0].toLowerCase();
+  const name = slugify($("#nameInput").value || (isLink ? linkName(url) : state.file.name));
+  const ext = isLink ? ".url" : (state.file.name.match(/\.[^.]+$/) || [".mp4"])[0].toLowerCase();
   const btn = $("#submit"), prog = $("#upProg"), bar = prog.querySelector("i"), msg = $("#upMsg");
   btn.disabled = true; prog.classList.remove("hidden"); bar.style.width = "3%";
   try {
@@ -496,15 +536,16 @@ async function submit() {
     while (existing.includes(final) || outs.includes(final)) final = `${name}-${i++}`;
     const auto = $("#autoStart").checked;
     const dur = Math.min(9.9, parseFloat($("#durasi").value));
-    const st = auto ? "auto" : Math.max(0, Math.min(parseFloat($("#start").value), Math.max(0, (state.duration || 0) - 1))).toFixed(1);
+    const st = auto ? "auto" : (isLink ? Math.max(0, parseFloat($("#startNum").value) || 0)
+                                       : Math.max(0, Math.min(parseFloat($("#start").value), Math.max(0, (state.duration || 0) - 1)))).toFixed(1);
     const yml = `# dibuat dari dashboard\norang: ${$("#orang").value}\nmulai: ${st}\ndurasi: ${dur.toFixed(1)}\nloop: ${$("#loop").checked}\ngeser_badan: ${parseFloat($("#geser").value).toFixed(2)}\n`;
-    msg.textContent = "Membaca video…";
-    const b64 = toBase64(await state.file.arrayBuffer()); bar.style.width = "10%";
-    msg.textContent = "Mengupload ke GitHub… (video besar bisa 1–2 menit)";
+    msg.textContent = isLink ? "Menyimpan link…" : "Membaca video…";
+    const b64 = isLink ? textB64(url + "\n") : toBase64(await state.file.arrayBuffer()); bar.style.width = "10%";
+    msg.textContent = isLink ? "Mengirim ke GitHub…" : "Mengupload ke GitHub… (video besar bisa 1–2 menit)";
     await commitFiles([{ path: `input/${final}${ext}`, base64: b64 }, { path: `input/${final}.yml`, base64: textB64(yml) }],
-      `Video baru dari dashboard: ${final}`, p => { bar.style.width = (10 + p * 90) + "%"; });
-    msg.innerHTML = `✅ Terupload sebagai <b>${esc(final)}</b>. GitHub sedang membuat emote (±4 menit).`;
-    toast("Upload berhasil, proses dimulai.", "ok");
+      (isLink ? "Link TikTok dari dashboard: " : "Video baru dari dashboard: ") + final, p => { bar.style.width = (10 + p * 90) + "%"; });
+    msg.innerHTML = `✅ Terkirim sebagai <b>${esc(final)}</b>. GitHub sedang ${isLink ? "men-download dan " : ""}membuat emote (±4–6 menit).`;
+    toast("Terkirim, proses dimulai.", "ok");
     resetCreate(false);
     setTimeout(() => showTab("proses"), 1200);
   } catch (e) { msg.textContent = "❌ " + e.message; toast(e.message, "bad"); btn.disabled = false; }
@@ -513,7 +554,9 @@ function resetCreate(clearMsg = true) {
   state.file = null; state.duration = 0;
   const p = $("#player"); if (p.src) URL.revokeObjectURL(p.src); p.removeAttribute("src"); p.load();
   $("#videoBox").classList.add("hidden"); $("#drop").classList.remove("hidden");
-  $("#nameInput").value = ""; $("#submit").disabled = true; $("#fileInput").value = "";
+  $("#nameInput").value = ""; $("#fileInput").value = ""; $("#linkInput").value = "";
+  if (state.src === "link") { $("#drop").classList.add("hidden"); $("#videoBox").classList.add("hidden"); }
+  updateSubmit();
   $("#upProg").classList.add("hidden"); $("#upProg").querySelector("i").style.width = "0";
   if (clearMsg) $("#upMsg").textContent = "";
 }
@@ -553,7 +596,7 @@ async function loadRuns() {
 
 // ---------- events ----------
 document.addEventListener("click", (e) => {
-  const t = e.target.closest("button, [data-goto]"); if (!t) {
+  const t = e.target.closest("button, [data-goto], .thumb[data-play]"); if (!t) {
     if (e.target.id === "modal") closeModal(); return; }
   if (t.dataset.tab) showTab(t.dataset.tab);
   else if (t.dataset.goto) showTab(t.dataset.goto);
@@ -611,6 +654,13 @@ $("#previewSeg").onclick = () => {
 };
 $("#nameInput").addEventListener("blur", () => { if ($("#nameInput").value) $("#nameInput").value = slugify($("#nameInput").value); });
 $("#submit").onclick = submit;
+document.querySelectorAll("#srcToggle button").forEach(b => b.onclick = () => setSrc(b.dataset.src));
+$("#linkInput").addEventListener("input", () => {
+  const u = parseLink($("#linkInput").value);
+  if (u && !$("#nameInput").value) $("#nameInput").value = linkName(u);
+  updateSubmit();
+});
+$("#startNum").addEventListener("input", updateSeg);
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
 
 // ---------- init ----------
