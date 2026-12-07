@@ -100,6 +100,7 @@
       <button data-tab="emote" class="active">🎞️ Emote</button>
       <button data-tab="buat">➕ Buat emote</button>
       <button data-tab="proses">⚙️ Proses</button>
+      <button data-tab="video">🎬 Video Promo</button>
       <button data-tab="setelan">🔑 Setelan</button>
     </nav>
     <div class="conn"><span class="dot" id="connDot"></span><span id="connText">Belum terhubung</span></div>
@@ -253,6 +254,40 @@
       </table></div>
     </div>
   </section>
+
+  <!-- VIDEO PROMO (game showcase Roblox, direkam otomatis) -->
+  <section id="tab-video" class="hidden">
+    <div class="grid2">
+      <div class="card">
+        <h1>Video Promo Emote</h1>
+        <div class="muted small">Atur penari, avatar, posisi, dan tampilan. Klik <b>Buat Video</b>: game ORNA dibuka otomatis di HP cloud, direkam, lalu hasilnya muncul di kanan.</div>
+        <div id="vDancers" style="margin-top:14px"></div>
+        <button class="btn" id="vAdd" style="width:100%;margin-top:10px">＋ Tambah penari</button>
+
+        <h2 style="margin-top:22px">Pengaturan video</h2>
+        <label class="f">Durasi rekaman (detik)</label>
+        <input type="number" id="vDur" min="5" max="170" value="30">
+        <label class="row small" style="margin-top:12px;gap:8px"><input type="checkbox" id="vChange" checked> Ganti pakaian tiap 2 detik</label>
+        <label class="row small" style="margin-top:8px;gap:8px"><input type="checkbox" id="vBrand" checked> Tampilkan logo + nama toko</label>
+        <label class="f">Lebar logo + nama toko: <b id="vBrandPctV">60%</b> (100% = penuh)</label>
+        <input type="range" id="vBrandPct" min="20" max="100" step="5" value="60">
+        <label class="row small" style="margin-top:8px;gap:8px"><input type="checkbox" id="vProducts" checked> Tampilkan produk (foto + nama emote)</label>
+        <label class="f">Ukuran produk: <b id="vProductPctV">100%</b></label>
+        <input type="range" id="vProductPct" min="30" max="300" step="10" value="100">
+        <div class="row" style="margin-top:18px">
+          <button class="btn primary" id="vSubmit">🎬 Buat Video</button>
+          <span class="small muted" id="vMsg"></span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="row" style="margin-bottom:10px">
+          <div><h2 style="margin:0">Hasil video</h2><div class="muted small">Antrian & hasil rekaman (9:16, siap TikTok/Reels).</div></div>
+          <button class="btn" id="vRefresh" style="margin-left:auto">↻</button>
+        </div>
+        <div id="vList"><div class="empty">Belum ada video.</div></div>
+      </div>
+    </div>
+  </section>
 </main>
 
 <div class="modal hidden" id="modal"><div class="card" id="modalBody"></div></div>
@@ -286,6 +321,7 @@ function showTab(name) {
   if (name === "proses") loadRuns();
   if (name === "emote") loadGallery();
   if (name === "setelan") loadBrand();
+  if (name === "video") vLoad();
   try { history.replaceState(null, "", "#" + name); } catch {}
 }
 function setConn(ok, text) { $("#connDot").classList.toggle("on", ok); $("#connText").textContent = text; }
@@ -785,13 +821,155 @@ $("#linkInput").addEventListener("input", () => {
 $("#startNum").addEventListener("input", updateSeg);
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
 
+
+// ---------- VIDEO PROMO ----------
+const VIDEO_WORKFLOW = "video.yml";
+const VIDEO_DIR = "video";
+const AVATAR_COUNT = 49;
+const DEFAULT_DANCES = ["Dance 1 (contoh)", "Dance 2 (contoh)", "Dance 3 (contoh)"];
+const vState = { dancers: [] };
+function vNewDancer() {
+  const used = new Set(vState.dancers.map(d => d.pos));
+  const pos = vState.dancers.length === 0 ? 2 : ([1, 2, 3, 4, 5, 6].find(p => !used.has(p)) || 2);
+  return { emoteType: "default", emoteIndex: Math.min(vState.dancers.length + 1, 3), emoteId: "", pos, gender: "any", account: "random", username: "" };
+}
+function vRender() {
+  const box = $("#vDancers");
+  box.innerHTML = vState.dancers.map((d, i) => {
+    const emoteOpts = DEFAULT_DANCES.map((n, k) => `<option value="d${k + 1}" ${d.emoteType === "default" && d.emoteIndex === k + 1 ? "selected" : ""}>${esc(n)}</option>`).join("")
+      + `<option value="id" ${d.emoteType === "catalog" ? "selected" : ""}>Emote toko ORNA (ID katalog)…</option>`;
+    let accOpts = `<option value="random">Acak</option><option value="blocky">Default Blocky</option>
+      <option value="headless_m">Default Headless Cowok (jas, rambut hitam)</option>
+      <option value="headless_f">Default Headless Cewek (dress, rambut putih)</option>
+      <option value="manual">✎ Ketik username manual</option>`;
+    for (let k = 1; k <= AVATAR_COUNT; k++) accOpts += `<option value="a${k}">Avatar ${k}</option>`;
+    const grid = [[4, 5, 6], [1, 2, 3]].map(r => `<div class="row" style="gap:6px;margin-top:6px">${r.map(p =>
+      `<button class="btn vPos" data-i="${i}" data-p="${p}" style="width:46px;padding:6px 0;${d.pos === p ? "background:var(--accent);color:#1a0f05;border-color:var(--accent);font-weight:700" : ""}">${p}</button>`).join("")}</div>`).join("");
+    return `<div class="card" style="background:var(--panel2);padding:14px;margin-top:10px">
+      <div class="row"><b style="color:var(--accent2)">Penari ${i + 1}</b>
+        ${vState.dancers.length > 1 ? `<button class="btn danger vDel" data-i="${i}" style="margin-left:auto;padding:4px 10px">✕</button>` : ""}</div>
+      <label class="f">Emote</label>
+      <select class="vEmote" data-i="${i}">${emoteOpts}</select>
+      <input type="text" class="vEmoteId ${d.emoteType === "catalog" ? "" : "hidden"}" data-i="${i}" placeholder="ID katalog emote, mis. 1234567890" value="${esc(d.emoteId)}" style="margin-top:6px">
+      <div class="row" style="gap:10px;margin-top:4px">
+        <div style="flex:1;min-width:120px"><label class="f">Cewek / cowok</label>
+          <select class="vGender" data-i="${i}">
+            <option value="any" ${d.gender === "any" ? "selected" : ""}>Acak</option>
+            <option value="f" ${d.gender === "f" ? "selected" : ""}>Cewek</option>
+            <option value="m" ${d.gender === "m" ? "selected" : ""}>Cowok</option></select></div>
+        <div style="flex:2;min-width:180px"><label class="f">Akun</label>
+          <select class="vAcc" data-i="${i}">${accOpts}</select></div>
+      </div>
+      <input type="text" class="vUser ${d.account === "manual" ? "" : "hidden"}" data-i="${i}" placeholder="Username Roblox (bukan display name)" value="${esc(d.username)}" style="margin-top:6px">
+      <label class="f">Posisi (atas = belakang, bawah = depan dekat kamera)</label>${grid}
+    </div>`;
+  }).join("");
+  vState.dancers.forEach((d, i) => { const s = box.querySelector(`.vAcc[data-i="${i}"]`); if (s) s.value = d.account; });
+  $("#vAdd").classList.toggle("hidden", vState.dancers.length >= 6);
+}
+function vBind() {
+  const box = $("#vDancers");
+  box.addEventListener("change", e => {
+    const i = +e.target.dataset.i; const d = vState.dancers[i]; if (!d) return;
+    if (e.target.classList.contains("vEmote")) {
+      const v = e.target.value;
+      if (v === "id") d.emoteType = "catalog"; else { d.emoteType = "default"; d.emoteIndex = +v.slice(1); }
+      vRender();
+    } else if (e.target.classList.contains("vGender")) d.gender = e.target.value;
+    else if (e.target.classList.contains("vAcc")) { d.account = e.target.value; vRender(); }
+  });
+  box.addEventListener("input", e => {
+    const i = +e.target.dataset.i; const d = vState.dancers[i]; if (!d) return;
+    if (e.target.classList.contains("vEmoteId")) d.emoteId = e.target.value.replace(/\D/g, "");
+    if (e.target.classList.contains("vUser")) d.username = e.target.value.trim().replace(/^@/, "");
+  });
+  box.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    const i = +b.dataset.i;
+    if (b.classList.contains("vPos")) { vState.dancers[i].pos = +b.dataset.p; vRender(); }
+    if (b.classList.contains("vDel")) { vState.dancers.splice(i, 1); vRender(); }
+  });
+  $("#vAdd").onclick = () => { if (vState.dancers.length < 6) { vState.dancers.push(vNewDancer()); vRender(); } };
+  $("#vBrandPct").oninput = () => $("#vBrandPctV").textContent = $("#vBrandPct").value + "%";
+  $("#vProductPct").oninput = () => $("#vProductPctV").textContent = $("#vProductPct").value + "%";
+  $("#vSubmit").onclick = vSubmit;
+  $("#vRefresh").onclick = vLoad;
+}
+function vJob() {
+  const used = new Set(); const dancers = [];
+  for (const d of vState.dancers) {
+    let pos = d.pos; if (used.has(pos)) pos = [1, 2, 3, 4, 5, 6].find(p => !used.has(p)) || pos; used.add(pos);
+    let account = d.account;
+    if (account === "manual") account = d.username ? { username: d.username } : "random";
+    else if (/^a\d+$/.test(account)) account = { avatar: +account.slice(1) };
+    if (d.emoteType === "catalog" && !d.emoteId) throw new Error("Isi ID katalog emote untuk penari yang memilih emote toko.");
+    dancers.push({
+      emote: d.emoteType === "catalog" ? { type: "catalog", id: +d.emoteId } : { type: "default", index: d.emoteIndex },
+      pos, gender: d.gender, account,
+    });
+  }
+  const id = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
+  return {
+    id, status: "pending", created: new Date().toISOString(),
+    duration: Math.max(5, Math.min(170, parseInt($("#vDur").value) || 30)),
+    change: $("#vChange").checked, brand: $("#vBrand").checked, brandPct: +$("#vBrandPct").value,
+    products: $("#vProducts").checked, productPct: +$("#vProductPct").value, dancers,
+  };
+}
+async function vSubmit() {
+  const btn = $("#vSubmit"); const msg = $("#vMsg");
+  let job; try { job = vJob(); } catch (e) { toast(e.message, "bad"); return; }
+  btn.disabled = true; msg.textContent = "Mengirim…";
+  try {
+    const body = textB64(JSON.stringify(job, null, 2));
+    await commitFiles([{ path: `${VIDEO_DIR}/jobs/${job.id}.json`, base64: body }, { path: `${VIDEO_DIR}/current.json`, base64: body }],
+      `video: job ${job.id}`);
+    try {
+      await gh(repoPath(`/actions/workflows/${VIDEO_WORKFLOW}/dispatches`), { method: "POST", body: { ref: BRANCH, inputs: { job_id: job.id } } });
+      toast("Video sedang dibuat. Hasilnya muncul di sini beberapa menit lagi.", "ok");
+    } catch (e) {
+      toast(e.status === 404 ? "Job tersimpan, tapi workflow video.yml belum ada di repo mesin." : e.message, "bad");
+    }
+    msg.textContent = "Job " + job.id + " dikirim.";
+    vLoad();
+  } catch (e) { toast(e.message, "bad"); msg.textContent = ""; }
+  finally { btn.disabled = false; }
+}
+async function vLoad() {
+  const list = $("#vList");
+  if (!state.token) return;
+  try {
+    const [jobs, results] = await Promise.all([listDir(`${VIDEO_DIR}/jobs`), listDir(`${VIDEO_DIR}/results`)]);
+    const done = new Set(results.filter(f => f.name.endsWith(".mp4")).map(f => f.name.replace(/\.mp4$/, "")));
+    const rows = jobs.filter(f => f.name.endsWith(".json")).map(f => f.name.replace(/\.json$/, "")).sort().reverse().slice(0, 30);
+    if (!rows.length) { list.innerHTML = `<div class="empty">Belum ada video.</div>`; return; }
+    list.innerHTML = `<table><thead><tr><th>Job</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(id => {
+      const t = id.replace(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2}).*/, "$3/$2 $4:$5");
+      return `<tr><td>${esc(t)}<div class="small muted">${esc(id)}</div></td>
+        <td>${done.has(id) ? '<span style="color:var(--ok)">✔ Selesai</span>' : '<span style="color:var(--warn)">⏳ Antri / proses</span>'}</td>
+        <td>${done.has(id) ? `<button class="btn" data-vplay="${esc(id)}">▶</button> <button class="btn" data-vdl="${esc(id)}">⬇</button>` : ""}</td></tr>`;
+    }).join("")}</tbody></table>`;
+    list.querySelectorAll("[data-vplay]").forEach(b => b.onclick = () => vPlay(b.dataset.vplay));
+    list.querySelectorAll("[data-vdl]").forEach(b => b.onclick = () => download(`${VIDEO_DIR}/results/${b.dataset.vdl}.mp4`, b));
+  } catch (e) { list.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+async function vPlay(id) {
+  modal(`<h2>Video ${esc(id)}</h2><div class="row"><div class="spin"></div> Memuat video…</div>`);
+  try {
+    const u = URL.createObjectURL(await rawFile(`${VIDEO_DIR}/results/${id}.mp4`)); state.blobUrls.push(u);
+    modal(`<h2>Video ${esc(id)}</h2><video src="${u}" controls autoplay loop playsinline style="max-height:70vh"></video>
+      <div class="row" style="margin-top:12px"><button class="btn" data-close>Tutup</button></div>`);
+  } catch (e) { modal(`<p>${esc(e.message)}</p><button class="btn" data-close>Tutup</button>`); }
+}
+vState.dancers.push(vNewDancer()); vRender(); vBind();
+
 // ---------- init ----------
 (async function init() {
   state.token = lsGet(LS_TOKEN); state.repo = lsGet(LS_REPO) || DEFAULT_REPO;
   $("#repoInput").value = state.repo;
   updateSeg();
   const want = (location.hash || "#emote").slice(1);
-  if (await connect(false)) showTab(["emote", "buat", "proses", "setelan"].includes(want) ? want : "emote");
+  if (await connect(false)) showTab(["emote", "buat", "proses", "setelan", "video"].includes(want) ? want : "emote");
 })();
 </script>
 </body>
