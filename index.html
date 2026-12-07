@@ -139,6 +139,28 @@
         </div>
       </div>
     </div>
+    <div class="card" id="brandCard">
+      <h1>Brand toko (untuk video promo)</h1>
+      <p class="muted small">Diisi sekali. Dipakai di kartu toko pada setiap video promo TikTok.</p>
+      <div class="grid2">
+        <div>
+          <label class="f">Nama toko</label><input type="text" id="bName" placeholder="ORNA KUY">
+          <label class="f">Teks "By" (opsional)</label><input type="text" id="bBy" placeholder="afriyoe">
+          <label class="f">Username TikTok (opsional, tampil kecil di bawah video)</label><input type="text" id="bUser" placeholder="ornakuy">
+          <div class="row" style="margin-top:14px"><button class="btn primary" id="bSave">💾 Simpan brand</button></div>
+          <p class="small muted" id="bMsg"></p>
+        </div>
+        <div>
+          <label class="f">Logo (persegi, png/jpg)</label>
+          <div class="row">
+            <div id="bLogoPrev" style="width:110px;height:110px;border-radius:14px;background:var(--panel2) center/cover no-repeat;border:1px solid var(--line)"></div>
+            <div><input type="file" id="bLogo" accept="image/png,image/jpeg,image/webp" class="hidden">
+              <button class="btn" id="bLogoBtn">🖼 Pilih logo</button>
+              <p class="small muted">Maks 5 MB. Logo lama akan diganti.</p></div>
+          </div>
+        </div>
+      </div>
+    </div>
   </section>
 
   <!-- GALLERY -->
@@ -263,6 +285,7 @@ function showTab(name) {
   document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
   if (name === "proses") loadRuns();
   if (name === "emote") loadGallery();
+  if (name === "setelan") loadBrand();
   try { history.replaceState(null, "", "#" + name); } catch {}
 }
 function setConn(ok, text) { $("#connDot").classList.toggle("on", ok); $("#connText").textContent = text; }
@@ -310,6 +333,8 @@ async function listDir(path) {
 
 // Commit several file changes in ONE commit (one workflow run). files: [{path, base64}] or {path, delete:true}
 async function commitFiles(files, message, onProgress = () => {}) {
+  const byPath = new Map(); files.forEach(f => byPath.set(f.path, f));   // same path twice -> last one wins
+  files = [...byPath.values()];
   const blobs = [];
   let done = 0;
   for (const f of files) {
@@ -392,11 +417,16 @@ async function loadGallery() {
             ${m.source_url && /^https?:\/\//i.test(m.source_url) ? `<a class="chip info" href="${esc(m.source_url)}" target="_blank" rel="noopener">🔗 sumber</a>` : ""}</div>
           ${ok ? `<div class="chips">${checkChips(m.validation?.checks)}</div>` : `<div class="small" style="color:var(--bad)">${esc(m.error || "")}</div>`}
           ${(m.turns_repaired || []).length ? `<div class="small muted">🔄 ${m.turns_repaired.map(t => `${esc(t.turn_deg)}° di ${esc(t.start_s)}s`).join(", ")}</div>` : ""}
+          ${m.promo?.error ? `<div class="small" style="color:var(--bad)">Promo gagal: ${esc(m.promo.error)}</div>` : ""}
+          ${m.promo?.file ? `<div class="small muted">🎬 promo ${esc(m.promo.created || "")}</div>` : ""}
           <div class="small muted">${esc(m.created || "")}</div>
           <div class="actions">
             ${ok ? `<button class="btn primary" data-dl="output/${esc(n)}/ORNA_${esc(n)}.rbxanim">⬇ .rbxanim</button>
                     <button class="btn" data-dl="output/${esc(n)}/ORNA_${esc(n)}.blend">.blend</button>
                     <button class="btn" data-play="output/${esc(n)}/preview.mp4">▶ Video</button>` : ""}
+            ${ok ? `<button class="btn" data-promo="${esc(n)}">🎬 Promo</button>` : ""}
+            ${ok && m.promo?.file ? `<button class="btn" data-play="output/${esc(n)}/${esc(m.promo.file)}">▶ Promo</button>
+                                     <button class="btn" data-dl="output/${esc(n)}/${esc(m.promo.file)}">⬇ Promo</button>` : ""}
             <button class="btn" data-redo="${esc(n)}" data-video="${esc(m.video || "")}">↻ Ulang</button>
             <button class="btn danger" data-del="${esc(n)}" data-video="${esc(m.video || "")}">🗑</button>
           </div>
@@ -474,6 +504,84 @@ function deleteDialog(name, video) {
       await commitFiles(files, `Hapus emote ${name} (dashboard)`);
       closeModal(); toast("Emote dihapus.", "ok"); loadGallery();
     } catch (e) { toast(e.message, "bad"); $("#dGo").disabled = false; $("#dGo").textContent = "🗑 Ya, hapus"; }
+  };
+}
+
+// ---------- brand ----------
+const IMG_RE = /\.(png|jpe?g|webp)$/i;
+function yq(v) { return JSON.stringify(String(v ?? "")); }          // YAML-safe quoted string
+function parseSimpleYaml(t) {
+  const o = {}; (t || "").split(/\r?\n/).forEach(l => {
+    const m = l.match(/^\s*([A-Za-z_]+)\s*:\s*(.*)$/); if (!m || l.trim().startsWith("#")) return;
+    let v = m[2].trim(); if (/^".*"$/.test(v)) { try { v = JSON.parse(v); } catch {} } else if (/^'.*'$/.test(v)) v = v.slice(1, -1);
+    o[m[1]] = v; });
+  return o;
+}
+let brandLogoFile = null;
+async function loadBrand() {
+  if (!state.token) return;
+  try { const b = parseSimpleYaml(await rawFile("brand/brand.yml", "text"));
+        $("#bName").value = b.nama_toko || ""; $("#bBy").value = b.by || ""; $("#bUser").value = b.username || ""; } catch {}
+  try { const f = (await listDir("brand")).find(x => x.type === "file" && /^logo\./i.test(x.name));
+        if (f) { const u = URL.createObjectURL(await rawFile(f.path)); $("#bLogoPrev").style.backgroundImage = `url("${u}")`; } } catch {}
+}
+async function saveBrand() {
+  const btn = $("#bSave"); btn.disabled = true; $("#bMsg").textContent = "Menyimpan…";
+  try {
+    const yml = `# brand untuk video promo (dashboard)\nnama_toko: ${yq($("#bName").value.trim() || "ORNA KUY")}\nby: ${yq($("#bBy").value.trim())}\nusername: ${yq($("#bUser").value.trim().replace(/^@/, ""))}\n`;
+    const files = [{ path: "brand/brand.yml", base64: textB64(yml) }];
+    if (brandLogoFile) {
+      const ext = (brandLogoFile.name.match(/\.(png|jpe?g|webp)$/i) || [".png"])[0].toLowerCase().replace("jpeg", "jpg");
+      (await listDir("brand")).filter(x => x.type === "file" && /^logo\./i.test(x.name) && x.name.toLowerCase() !== "logo" + ext)
+        .forEach(x => files.push({ path: x.path, delete: true }));
+      files.push({ path: "brand/logo" + ext, base64: toBase64(await brandLogoFile.arrayBuffer()) });
+    }
+    await commitFiles(files, "Brand toko diperbarui (dashboard)");
+    brandLogoFile = null; $("#bMsg").textContent = "✅ Brand tersimpan. Berlaku untuk video promo berikutnya."; toast("Brand tersimpan.", "ok");
+  } catch (e) { $("#bMsg").textContent = "❌ " + e.message; }
+  btn.disabled = false;
+}
+
+// ---------- promo ----------
+let promoFiles = [];
+async function promoDialog(name) {
+  let existing = [], cfg = {};
+  try { existing = (await listDir(`promo/${name}`)).filter(f => f.type === "file" && IMG_RE.test(f.name)); } catch {}
+  try { cfg = parseSimpleYaml(await rawFile(`promo/${name}/promo.yml`, "text")); } catch {}
+  promoFiles = [];
+  modal(`<h2>🎬 Video promo TikTok: ${esc(name)}</h2>
+    <p class="small muted">Layout: judul, kartu toko (dari Setelan → Brand), video asli, screenshot produk, 3 karakter menari.</p>
+    <label class="f">Judul atas</label><input type="text" id="pTop" value="${esc(cfg.judul_atas || "NEW EMOTE")}">
+    <label class="f">Nama emote (judul kedua)</label><input type="text" id="pTitle" value="${esc(cfg.judul || name.replace(/_/g, " "))}">
+    <label class="f">Screenshot produk (1–4 gambar)</label>
+    <input type="file" id="pImgs" accept="image/png,image/jpeg,image/webp" multiple>
+    <div class="row small muted" id="pImgInfo" style="margin-top:6px">${existing.length ? `Tersimpan: ${existing.length} gambar (pilih gambar baru untuk mengganti)` : "Belum ada gambar."}</div>
+    <div class="row" id="pThumbs" style="margin-top:8px"></div>
+    <label class="row small" style="gap:6px;margin-top:12px"><input type="checkbox" id="pAudio" ${cfg.audio === "false" ? "" : "checked"}> Pakai audio dari video asli</label>
+    <div class="row" style="margin-top:16px"><button class="btn primary" id="pGo">🎬 Buat video promo</button><button class="btn" data-close>Batal</button></div>
+    <p class="small muted" id="pMsg"></p>`);
+  $("#pImgs").onchange = (e) => {
+    promoFiles = [...e.target.files].filter(f => IMG_RE.test(f.name) && f.size <= 8 * 1048576).slice(0, 4);
+    if (e.target.files.length > 4) toast("Maksimal 4 gambar, yang dipakai 4 pertama.");
+    $("#pThumbs").innerHTML = promoFiles.map(f => `<img src="${URL.createObjectURL(f)}" style="width:70px;height:70px;object-fit:cover;border-radius:8px;border:1px solid var(--line)">`).join("");
+    $("#pImgInfo").textContent = promoFiles.length ? `${promoFiles.length} gambar baru dipilih` : "Tidak ada gambar valid (png/jpg/webp, maks 8 MB).";
+  };
+  $("#pGo").onclick = async () => {
+    const go = $("#pGo"); go.disabled = true; $("#pMsg").textContent = "Mengirim…";
+    try {
+      const yml = `# video promo (dashboard)\njudul_atas: ${yq($("#pTop").value.trim() || "NEW EMOTE")}\njudul: ${yq($("#pTitle").value.trim() || name)}\naudio: ${$("#pAudio").checked}\n`;
+      const files = [{ path: `promo/${name}/promo.yml`, base64: textB64(yml + `# dibuat ${new Date().toISOString()}\n`) }];
+      if (promoFiles.length) {
+        existing.forEach(f => files.push({ path: f.path, delete: true }));
+        for (let i = 0; i < promoFiles.length; i++) {
+          const f = promoFiles[i]; const ext = (f.name.match(IMG_RE) || [".png"])[0].toLowerCase().replace("jpeg", "jpg");
+          files.push({ path: `promo/${name}/produk_${i + 1}${ext}`, base64: toBase64(await f.arrayBuffer()) });
+        }
+      }
+      await commitFiles(files, `Video promo: ${name} (dashboard)`);
+      closeModal(); toast("Video promo sedang dibuat (±6–8 menit). Pantau di tab Proses.", "ok");
+      setTimeout(() => showTab("proses"), 900);
+    } catch (e) { $("#pMsg").textContent = "❌ " + e.message; go.disabled = false; }
   };
 }
 
@@ -573,12 +681,12 @@ async function loadRuns() {
   clearTimeout(state.runsTimer);
   const tb = $("#runs");
   try {
-    const r = await gh(repoPath(`/actions/workflows/${WORKFLOW}/runs?per_page=15`));
+    const r = await gh(repoPath(`/actions/runs?per_page=20`));
     const runs = r.workflow_runs || [];
     tb.innerHTML = runs.length ? runs.map(x => {
       const started = x.run_started_at || x.created_at;
       const end = x.status === "completed" ? new Date(x.updated_at) : new Date();
-      return `<tr><td>${runStatus(x)}</td><td>${esc(x.display_title)}</td>
+      return `<tr><td>${runStatus(x)}</td><td>${esc(x.display_title)}<div class="small muted">${esc(x.name || "")}</div></td>
         <td class="small muted">${x.event === "push" ? "upload" : x.event === "workflow_dispatch" ? "manual" : esc(x.event)}</td>
         <td class="small">${fmtTime(started)}</td><td class="small">${fmtDur(end - new Date(started))}</td>
         <td><a href="${esc(x.html_url)}" target="_blank" rel="noopener" class="small">log ↗</a></td></tr>`;
@@ -603,6 +711,7 @@ document.addEventListener("click", (e) => {
   else if (t.dataset.dl) download(t.dataset.dl, t);
   else if (t.dataset.play) playVideo(t.dataset.play);
   else if (t.dataset.redo) redoDialog(t.dataset.redo, t.dataset.video);
+  else if (t.dataset.promo) promoDialog(t.dataset.promo);
   else if (t.dataset.del) deleteDialog(t.dataset.del, t.dataset.video);
   else if (t.hasAttribute("data-close")) closeModal();
 });
@@ -622,6 +731,14 @@ $("#saveToken").onclick = async () => {
 };
 $("#forgetToken").onclick = () => { lsSet(LS_TOKEN, ""); state.token = ""; setConn(false, "Belum terhubung"); $("#setupMsg").textContent = "Token dihapus dari browser ini."; };
 $("#refreshGallery").onclick = loadGallery;
+$("#bSave").onclick = saveBrand;
+$("#bLogoBtn").onclick = () => $("#bLogo").click();
+$("#bLogo").onchange = (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  if (!IMG_RE.test(f.name) || f.size > 5 * 1048576) { toast("Logo harus png/jpg/webp, maks 5 MB.", "bad"); return; }
+  brandLogoFile = f; $("#bLogoPrev").style.backgroundImage = `url("${URL.createObjectURL(f)}")`;
+  $("#bMsg").textContent = "Logo baru dipilih. Klik Simpan brand.";
+};
 $("#refreshRuns").onclick = loadRuns;
 const drop = $("#drop");
 drop.onclick = () => $("#fileInput").click();
