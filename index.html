@@ -261,6 +261,10 @@
       <div class="card">
         <h1>Video Promo Emote</h1>
         <div class="muted small">Atur penari, avatar, posisi, dan tampilan. Klik <b>Buat Video</b>: game ORNA dibuka otomatis di HP cloud, direkam, lalu hasilnya muncul di kanan.</div>
+        <div id="vEmoteInfo" class="small" style="margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--panel2)">
+          <div class="row" style="gap:8px"><span id="vEmoteTxt" class="muted">Memuat daftar emote toko ORNA EMOTE…</span>
+            <button class="btn" id="vEmoteCheck" style="margin-left:auto;padding:4px 10px">🔄 Cek sekarang</button></div>
+        </div>
         <div id="vDancers" style="margin-top:14px"></div>
         <button class="btn" id="vAdd" style="width:100%;margin-top:10px">＋ Tambah penari</button>
 
@@ -827,7 +831,10 @@ const VIDEO_WORKFLOW = "video.yml";
 const VIDEO_DIR = "video";
 const AVATAR_COUNT = 49;
 const DEFAULT_DANCES = ["Dance 1 (contoh)", "Dance 2 (contoh)", "Dance 3 (contoh)"];
-const vState = { dancers: [] };
+const vState = { dancers: [], emotes: [], emotesChecked: "", timer: null };
+const EMOTE_WORKFLOW = "emotes.yml";
+const EMOTE_NEW_DAYS = 3;
+const vIsNew = e => e.firstSeen && (Date.now() - Date.parse(e.firstSeen + "T00:00:00Z")) < EMOTE_NEW_DAYS * 864e5;
 function vNewDancer() {
   const used = new Set(vState.dancers.map(d => d.pos));
   const pos = vState.dancers.length === 0 ? 2 : ([1, 2, 3, 4, 5, 6].find(p => !used.has(p)) || 2);
@@ -836,8 +843,11 @@ function vNewDancer() {
 function vRender() {
   const box = $("#vDancers");
   box.innerHTML = vState.dancers.map((d, i) => {
-    const emoteOpts = DEFAULT_DANCES.map((n, k) => `<option value="d${k + 1}" ${d.emoteType === "default" && d.emoteIndex === k + 1 ? "selected" : ""}>${esc(n)}</option>`).join("")
-      + `<option value="id" ${d.emoteType === "catalog" ? "selected" : ""}>Emote toko ORNA (ID katalog)…</option>`;
+    const listed = vState.emotes.some(e => String(e.id) === String(d.emoteId));
+    const storeOpts = vState.emotes.map(e => `<option value="c${e.id}" ${d.emoteType === "catalog" && String(e.id) === String(d.emoteId) ? "selected" : ""}>${vIsNew(e) ? "🆕 " : ""}${esc(e.name)}</option>`).join("");
+    const emoteOpts = `<optgroup label="Dance bawaan">` + DEFAULT_DANCES.map((n, k) => `<option value="d${k + 1}" ${d.emoteType === "default" && d.emoteIndex === k + 1 ? "selected" : ""}>${esc(n)}</option>`).join("") + `</optgroup>`
+      + (storeOpts ? `<optgroup label="Toko ORNA EMOTE">${storeOpts}</optgroup>` : "")
+      + `<option value="id" ${d.emoteType === "catalog" && !listed ? "selected" : ""}>✎ Ketik ID katalog manual…</option>`;
     let accOpts = `<option value="random">Acak</option><option value="blocky">Default Blocky</option>
       <option value="headless_m">Default Headless Cowok (jas, rambut hitam)</option>
       <option value="headless_f">Default Headless Cewek (dress, rambut putih)</option>
@@ -850,7 +860,7 @@ function vRender() {
         ${vState.dancers.length > 1 ? `<button class="btn danger vDel" data-i="${i}" style="margin-left:auto;padding:4px 10px">✕</button>` : ""}</div>
       <label class="f">Emote</label>
       <select class="vEmote" data-i="${i}">${emoteOpts}</select>
-      <input type="text" class="vEmoteId ${d.emoteType === "catalog" ? "" : "hidden"}" data-i="${i}" placeholder="ID katalog emote, mis. 1234567890" value="${esc(d.emoteId)}" style="margin-top:6px">
+      <input type="text" class="vEmoteId ${d.emoteType === "catalog" && !listed ? "" : "hidden"}" data-i="${i}" placeholder="ID katalog emote, mis. 1234567890" value="${esc(d.emoteId)}" style="margin-top:6px">
       <div class="row" style="gap:10px;margin-top:4px">
         <div style="flex:1;min-width:120px"><label class="f">Cewek / cowok</label>
           <select class="vGender" data-i="${i}">
@@ -873,7 +883,9 @@ function vBind() {
     const i = +e.target.dataset.i; const d = vState.dancers[i]; if (!d) return;
     if (e.target.classList.contains("vEmote")) {
       const v = e.target.value;
-      if (v === "id") d.emoteType = "catalog"; else { d.emoteType = "default"; d.emoteIndex = +v.slice(1); }
+      if (v === "id") { d.emoteType = "catalog"; d.emoteId = ""; }
+      else if (v[0] === "c") { d.emoteType = "catalog"; d.emoteId = v.slice(1); }
+      else { d.emoteType = "default"; d.emoteIndex = +v.slice(1); }
       vRender();
     } else if (e.target.classList.contains("vGender")) d.gender = e.target.value;
     else if (e.target.classList.contains("vAcc")) { d.account = e.target.value; vRender(); }
@@ -894,6 +906,12 @@ function vBind() {
   $("#vProductPct").oninput = () => $("#vProductPctV").textContent = $("#vProductPct").value + "%";
   $("#vSubmit").onclick = vSubmit;
   $("#vRefresh").onclick = vLoad;
+  $("#vEmoteCheck").onclick = vCheckEmotes;
+  $("#vList").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.vcancel) vCancel(b.dataset.vcancel, b);
+    if (b.dataset.vretry) vRetry(b.dataset.vretry, b);
+  });
 }
 function vJob() {
   const used = new Set(); const dancers = [];
@@ -925,8 +943,8 @@ async function vSubmit() {
     await commitFiles([{ path: `${VIDEO_DIR}/jobs/${job.id}.json`, base64: body }, { path: `${VIDEO_DIR}/current.json`, base64: body }],
       `video: job ${job.id}`);
     try {
-      await gh(repoPath(`/actions/workflows/${VIDEO_WORKFLOW}/dispatches`), { method: "POST", body: { ref: BRANCH, inputs: { job_id: job.id } } });
-      toast("Video sedang dibuat. Hasilnya muncul di sini beberapa menit lagi.", "ok");
+      await vDispatch();
+      toast("Masuk antrian. Video dibuat setelah antrian sebelumnya selesai.", "ok");
     } catch (e) {
       toast(e.status === 404 ? "Job tersimpan, tapi workflow video.yml belum ada di repo mesin." : e.message, "bad");
     }
@@ -935,22 +953,99 @@ async function vSubmit() {
   } catch (e) { toast(e.message, "bad"); msg.textContent = ""; }
   finally { btn.disabled = false; }
 }
+async function vDispatch() {
+  await gh(repoPath(`/actions/workflows/${VIDEO_WORKFLOW}/dispatches`), { method: "POST", body: { ref: BRANCH, inputs: { job_id: "" } } });
+}
+async function vReadJob(id) {
+  try { return JSON.parse(await rawFile(`${VIDEO_DIR}/jobs/${id}.json`, "text")); } catch { return { id }; }
+}
+async function vSaveJob(job, msg) {
+  const body = textB64(JSON.stringify(job, null, 2));
+  await commitFiles([{ path: `${VIDEO_DIR}/jobs/${job.id}.json`, base64: body }], msg);
+}
+async function vCancel(id, btn) {
+  btn.disabled = true;
+  try {
+    const job = await vReadJob(id);
+    if (job.status === "running") { job.status = "cancel"; toast("Membatalkan… rekaman berhenti dalam ±10 detik.", "ok"); }
+    else if (["pending", "queued", undefined].includes(job.status)) {
+      job.status = "cancelled"; job.error = "Dibatalkan manual dari dashboard."; toast("Dihapus dari antrian.", "ok");
+    } else { toast("Job ini sudah tidak berjalan.", ""); vLoad(); return; }
+    await vSaveJob(job, `video: batalkan ${id}`);
+  } catch (e) { toast(e.message, "bad"); }
+  vLoad();
+}
+async function vRetry(id, btn) {
+  btn.disabled = true;
+  try {
+    const job = await vReadJob(id);
+    for (const k of ["error", "known", "finished", "started", "run"]) delete job[k];
+    job.status = "pending"; job.retried = new Date().toISOString();
+    await vSaveJob(job, `video: coba lagi ${id}`);
+    await vDispatch();
+    toast("Masuk antrian lagi.", "ok");
+  } catch (e) { toast(e.message, "bad"); }
+  vLoad();
+}
+async function vLoadEmotes() {
+  try {
+    const d = JSON.parse(await rawFile(`${VIDEO_DIR}/emotes.json`, "text"));
+    vState.emotes = d.items || []; vState.emotesChecked = d.checked || "";
+  } catch (e) { if (e.status !== 404) console.warn(e); }
+  const fresh = vState.emotes.filter(vIsNew);
+  const when = vState.emotesChecked ? new Date(vState.emotesChecked).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+  $("#vEmoteTxt").innerHTML = !vState.emotes.length
+    ? `Belum ada emote di toko ORNA EMOTE${when ? ` (dicek ${esc(when)})` : ""}. Emote baru muncul otomatis tiap jam.`
+    : (fresh.length ? `<b style="color:var(--accent)">🆕 ${fresh.length} emote baru:</b> ${fresh.slice(0, 3).map(e => esc(e.name)).join(", ")}${fresh.length > 3 ? "…" : ""}`
+                    : `${vState.emotes.length} emote toko ORNA EMOTE`) + (when ? ` <span class="muted">· dicek ${esc(when)}</span>` : "");
+  vRender();
+}
+async function vCheckEmotes() {
+  const b = $("#vEmoteCheck"); b.disabled = true;
+  try {
+    await gh(repoPath(`/actions/workflows/${EMOTE_WORKFLOW}/dispatches`), { method: "POST", body: { ref: BRANCH } });
+    toast("Mengecek toko ORNA EMOTE… daftar diperbarui ±1 menit lagi.", "ok");
+    setTimeout(vLoadEmotes, 60000); setTimeout(vLoadEmotes, 120000);
+  } catch (e) { toast(e.status === 404 ? "Workflow emotes.yml belum ada di repo mesin." : e.message, "bad"); }
+  finally { setTimeout(() => b.disabled = false, 60000); }
+}
+const V_LABEL = {
+  pending: ['var(--warn)', "⏳ Antri"], queued: ['var(--warn)', "⏳ Antri"], running: ['var(--accent2)', "🎬 Merekam…"],
+  cancel: ['var(--warn)', "⏹ Membatalkan…"], cancelled: ['var(--muted)', "⏹ Dibatalkan"], failed: ['var(--bad)', "❌ Gagal"], done: ['var(--ok)', "✔ Selesai"],
+};
 async function vLoad() {
   const list = $("#vList");
   if (!state.token) return;
+  clearTimeout(vState.timer);
+  if (!vState.emotesChecked && !vState.emotesLoading) { vState.emotesLoading = true; vLoadEmotes(); }
   try {
     const [jobs, results] = await Promise.all([listDir(`${VIDEO_DIR}/jobs`), listDir(`${VIDEO_DIR}/results`)]);
     const done = new Set(results.filter(f => f.name.endsWith(".mp4")).map(f => f.name.replace(/\.mp4$/, "")));
-    const rows = jobs.filter(f => f.name.endsWith(".json")).map(f => f.name.replace(/\.json$/, "")).sort().reverse().slice(0, 30);
+    const rows = jobs.filter(f => f.name.endsWith(".json")).map(f => f.name.replace(/\.json$/, "")).sort().reverse().slice(0, 20);
     if (!rows.length) { list.innerHTML = `<div class="empty">Belum ada video.</div>`; return; }
-    list.innerHTML = `<table><thead><tr><th>Job</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(id => {
+    const info = await Promise.all(rows.map(vReadJob));
+    // urutan antrian: yang paling lama dulu
+    const queue = info.filter(j => ["pending", "queued"].includes(j.status)).map(j => j.id).sort();
+    list.innerHTML = `<table><thead><tr><th>Job</th><th>Status</th><th></th></tr></thead><tbody>${info.map((j, k) => {
+      const id = rows[k];
+      const st = done.has(id) && (!j.status || j.status === "pending") ? "done" : (j.status || "pending");
+      const [color, label] = V_LABEL[st] || ['var(--muted)', st];
       const t = id.replace(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2}).*/, "$3/$2 $4:$5");
-      return `<tr><td>${esc(t)}<div class="small muted">${esc(id)}</div></td>
-        <td>${done.has(id) ? '<span style="color:var(--ok)">✔ Selesai</span>' : '<span style="color:var(--warn)">⏳ Antri / proses</span>'}</td>
-        <td>${done.has(id) ? `<button class="btn" data-vplay="${esc(id)}">▶</button> <button class="btn" data-vdl="${esc(id)}">⬇</button>` : ""}</td></tr>`;
+      const qn = queue.indexOf(id);
+      const who = (j.dancers || []).length ? `${j.dancers.length} penari · ${j.duration || "?"} dtk` : "";
+      const btns = (done.has(id) && st === "done" ? `<button class="btn" data-vplay="${esc(id)}">▶</button> <button class="btn" data-vdl="${esc(id)}">⬇</button>` : "")
+        + (["pending", "queued", "running"].includes(st) ? `<button class="btn danger" data-vcancel="${esc(id)}">Batal</button>` : "")
+        + (["failed", "cancelled"].includes(st) ? `<button class="btn" data-vretry="${esc(id)}">↻ Coba lagi</button>` : "");
+      return `<tr><td>${esc(t)}<div class="small muted">${esc(who || id)}</div></td>
+        <td><span style="color:${color}">${label}${qn >= 0 ? ` #${qn + 1}` : ""}</span>
+          ${j.error && ["failed", "cancelled"].includes(st) ? `<div class="small muted" style="max-width:240px">${esc(j.error)}</div>` : ""}</td>
+        <td style="white-space:nowrap">${btns}</td></tr>`;
     }).join("")}</tbody></table>`;
     list.querySelectorAll("[data-vplay]").forEach(b => b.onclick = () => vPlay(b.dataset.vplay));
     list.querySelectorAll("[data-vdl]").forEach(b => b.onclick = () => download(`${VIDEO_DIR}/results/${b.dataset.vdl}.mp4`, b));
+    // pantau otomatis selama ada yang antri / merekam
+    if (info.some(j => ["pending", "queued", "running", "cancel"].includes(j.status)) && !$("#tab-video").classList.contains("hidden"))
+      vState.timer = setTimeout(vLoad, 30000);
   } catch (e) { list.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
 async function vPlay(id) {
