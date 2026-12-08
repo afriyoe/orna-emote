@@ -468,7 +468,7 @@ async function connect(silent = false) {
 function revokeBlobs() { state.blobUrls.forEach(u => URL.revokeObjectURL(u)); state.blobUrls = []; }
 function checkChips(checks) {
   const label = { durasi_detik: "durasi", gerak_tercepat_stud_per_frame: "kecepatan", geser_badan_maks_stud: "geser", sambungan_loop_derajat: "loop",
-                  siku_terbalik_persen: "siku terbalik %", siku_miring_persen: "siku miring %", tembus_badan_persen: "tembus badan %", kaki_meluncur_stud_per_detik: "kaki meluncur (stud/dtk)", terpelintir_persen: "terpelintir %", siku_lutut_salah_persen: "siku/lutut salah %", gerak_patah_persen: "gerak patah %", frame_bermasalah_persen: "frame bermasalah % (patung tinggi + blocky)", tembus_mesh_persen: "tembus mesh asli %" };
+                  siku_terbalik_persen: "siku terbalik %", siku_miring_persen: "siku miring %", tembus_badan_persen: "tembus badan %", kaki_meluncur_stud_per_detik: "kaki meluncur (stud/dtk)", terpelintir_persen: "terpelintir %", siku_lutut_salah_persen: "siku/lutut salah %", gerak_patah_persen: "gerak patah %", frame_bermasalah_persen: "frame bermasalah % (patung tinggi + blocky)", tembus_mesh_persen: "tembus mesh asli %", beda_dengan_video_persen: "beda dengan video %" };
   return Object.entries(checks || {}).map(([k, c]) => {
     const cls = !c.ok ? "bad" : (c.warn ? "warn" : "ok");
     return `<span class="chip ${cls}" title="${esc(k)}: ${esc(c.value)} (batas ${esc(c.limit)})">${esc(label[k] || k)} ${esc(c.value)}</span>`;
