@@ -227,6 +227,13 @@
           <option value="kiri">Paling kiri</option>
           <option value="tengah">Paling tengah</option>
         </select>
+        <label class="f">Body rig (badan untuk gerakan)</label>
+        <select id="rig">
+          <option value="blocky">R15 Blocky (klasik, kotak)</option>
+          <option value="rthro">Rthro Normal (manekin resmi Roblox, avatar tinggi)</option>
+          <option value="rthro_slender">Rthro Slender (manekin resmi, ramping)</option>
+        </select>
+        <div class="small muted" style="margin-top:4px">Emote menyimpan putaran sendi, jadi pilih badan yang paling mirip avatar pembelimu.</div>
         <label class="f">Bagian video</label>
         <div class="row">
           <label class="row small" style="gap:6px"><input type="checkbox" id="autoStart" checked> Otomatis pilih bagian paling aktif</label>
@@ -480,7 +487,7 @@ async function loadGallery() {
         <div class="body">
           <div class="name">${esc(n)}</div>
           <div class="chips"><span class="chip ${cls}">${txt}</span>
-            ${ok ? `<span class="chip info">${esc(seg.start_s)}–${esc(seg.end_s)} s</span><span class="chip">orang: ${esc(m.settings?.orang)}</span>` : ""}
+            ${ok ? `<span class="chip info">${esc(seg.start_s)}–${esc(seg.end_s)} s</span><span class="chip">orang: ${esc(m.settings?.orang)}</span><span class="chip">🧍 ${esc({ blocky: "Blocky", rthro: "Rthro", rthro_slender: "Rthro Slender" }[m.settings?.rig || "blocky"] || m.settings?.rig)}</span>` : ""}
             ${m.source_url && /^https?:\/\//i.test(m.source_url) ? `<a class="chip info" href="${esc(m.source_url)}" target="_blank" rel="noopener">🔗 sumber</a>` : ""}</div>
           ${ok ? `<div class="chips">${checkChips(m.validation?.checks)}</div>` : `<div class="small" style="color:var(--bad)">${esc(m.error || "")}</div>`}
           ${(m.turns_repaired || []).length ? `<div class="small muted">🔄 ${m.turns_repaired.map(t => `${esc(t.turn_deg)}° di ${esc(t.start_s)}s`).join(", ")}</div>` : ""}
@@ -536,6 +543,7 @@ function redoDialog(name, video) {
   modal(`<h2>Proses ulang: ${esc(name)}</h2>
     <p class="small muted">Kosongkan kolom untuk memakai pengaturan yang tersimpan.</p>
     <label class="f">Orang</label><select id="rOrang"><option value="">(tetap)</option><option>terbesar</option><option>kanan</option><option>kiri</option><option>tengah</option></select>
+    <label class="f">Body rig</label><select id="rRig"><option value="">(tetap)</option><option value="blocky">R15 Blocky</option><option value="rthro">Rthro Normal</option><option value="rthro_slender">Rthro Slender</option></select>
     <label class="f">Mulai (detik atau auto)</label><input type="text" id="rMulai" placeholder="(tetap)">
     <label class="f">Durasi (maks 9.9)</label><input type="number" id="rDur" min="1" max="9.9" step="0.1" placeholder="(tetap)">
     <label class="f">Loop</label><select id="rLoop"><option value="">(tetap)</option><option value="true">ya</option><option value="false">tidak</option></select>
@@ -544,6 +552,7 @@ function redoDialog(name, video) {
     const inputs = { video: video.split("/").pop() };
     const o = $("#rOrang").value, mu = $("#rMulai").value.trim(), du = $("#rDur").value.trim(), lo = $("#rLoop").value;
     if (o) inputs.orang = o; if (mu) inputs.mulai = mu;
+    const rg = $("#rRig").value; if (rg) inputs.rig = rg;
     if (du) inputs.durasi = String(Math.min(9.9, Math.max(1, parseFloat(du) || 9.5)));
     if (lo) inputs.loop = lo;
     try {
@@ -718,7 +727,7 @@ async function submit() {
     const dur = Math.min(9.9, parseFloat($("#durasi").value));
     const st = auto ? "auto" : (isLink ? Math.max(0, parseFloat($("#startNum").value) || 0)
                                        : Math.max(0, Math.min(parseFloat($("#start").value), Math.max(0, (state.duration || 0) - 1)))).toFixed(1);
-    const yml = `# dibuat dari dashboard\norang: ${$("#orang").value}\nmulai: ${st}\ndurasi: ${dur.toFixed(1)}\nloop: ${$("#loop").checked}\ngeser_badan: ${parseFloat($("#geser").value).toFixed(2)}\n`;
+    const yml = `# dibuat dari dashboard\norang: ${$("#orang").value}\nrig: ${$("#rig").value}\nmulai: ${st}\ndurasi: ${dur.toFixed(1)}\nloop: ${$("#loop").checked}\ngeser_badan: ${parseFloat($("#geser").value).toFixed(2)}\n`;
     msg.textContent = isLink ? "Menyimpan link…" : "Membaca video…";
     const b64 = isLink ? textB64(url + "\n") : toBase64(await state.file.arrayBuffer()); bar.style.width = "10%";
     msg.textContent = isLink ? "Mengirim ke GitHub…" : "Mengupload ke GitHub… (video besar bisa 1–2 menit)";
@@ -957,6 +966,9 @@ $("#saveToken").onclick = async () => {
 $("#forgetToken").onclick = () => { lsSet(LS_TOKEN, ""); state.token = ""; setConn(false, "Belum terhubung"); $("#setupMsg").textContent = "Token dihapus dari browser ini."; };
 $("#refreshGallery").onclick = loadGallery;
 $("#refreshTrend").onclick = () => loadTrends();
+// remember the last body rig used on this browser
+try { const r = lsGet("orna_dash_rig"); if (r && [...$("#rig").options].some(o => o.value === r)) $("#rig").value = r; } catch {}
+$("#rig").onchange = () => lsSet("orna_dash_rig", $("#rig").value);
 $("#trendDay").onchange = () => loadTrends($("#trendDay").value);
 $("#trendSend").onclick = trendSend;
 $("#bSave").onclick = saveBrand;
