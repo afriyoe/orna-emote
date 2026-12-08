@@ -296,7 +296,15 @@
         <h2 style="margin-top:22px">Pengaturan video</h2>
         <label class="f">Durasi rekaman (detik)</label>
         <input type="number" id="vDur" min="5" max="170" value="30">
-        <label class="row small" style="margin-top:12px;gap:8px"><input type="checkbox" id="vChange" checked> Ganti pakaian tiap 2 detik</label>
+        <label class="row small" style="margin-top:12px;gap:8px"><input type="checkbox" id="vChange" checked> Ganti pakaian</label>
+        <label class="f">Kapan ganti pakaian</label>
+        <select id="vSwitch">
+          <option value="0" selected>Ikut hentakan gerakan (santai = tidak ganti)</option>
+          <option value="1">Tiap 1 detik</option>
+          <option value="2">Tiap 2 detik</option>
+          <option value="3">Tiap 3 detik</option>
+          <option value="4">Tiap 4 detik</option>
+        </select>
         <label class="row small" style="margin-top:8px;gap:8px"><input type="checkbox" id="vBrand" checked> Tampilkan logo + nama toko</label>
         <label class="f">Lebar logo + nama toko: <b id="vBrandPctV">60%</b> (100% = penuh)</label>
         <input type="range" id="vBrandPct" min="20" max="100" step="5" value="60">
@@ -1113,7 +1121,7 @@ function vJob() {
   return {
     id, status: "pending", created: new Date().toISOString(),
     duration: Math.max(5, Math.min(170, parseInt($("#vDur").value) || 30)),
-    change: $("#vChange").checked, brand: $("#vBrand").checked, brandPct: +$("#vBrandPct").value,
+    change: $("#vChange").checked, switchMode: +$("#vSwitch").value, brand: $("#vBrand").checked, brandPct: +$("#vBrandPct").value,
     products: $("#vProducts").checked, productPct: +$("#vProductPct").value, dancers,
   };
 }
