@@ -560,7 +560,22 @@ function redoDialog(name, video) {
     <label class="f">Mulai (detik atau auto)</label><input type="text" id="rMulai" placeholder="(tetap)">
     <label class="f">Durasi (maks 9.9)</label><input type="number" id="rDur" min="1" max="9.9" step="0.1" placeholder="(tetap)">
     <label class="f">Loop</label><select id="rLoop"><option value="">(tetap)</option><option value="true">ya</option><option value="false">tidak</option></select>
-    <div class="row" style="margin-top:16px"><button class="btn primary" id="rGo">↻ Proses ulang</button><button class="btn" data-close>Batal</button></div>`);
+    <div class="row" style="margin-top:16px"><button class="btn primary" id="rGo">↻ Proses ulang semua</button><button class="btn" data-close>Batal</button></div>
+    <hr style="margin:18px 0;border:none;border-top:1px solid var(--line,#333)">
+    <h3 style="margin:0 0 4px">✂ Revisi sebagian saja</h3>
+    <p class="small muted">Hanya detik yang kamu pilih yang dibuat ulang (dicoba beberapa cara, dipilih yang terbaik). Bagian lain tidak berubah. Lebih cepat (±4 menit).</p>
+    <div class="row"><div style="flex:1"><label class="f">Dari detik</label><input type="number" id="rvA" min="0" max="9.9" step="0.1" placeholder="2"></div>
+    <div style="flex:1"><label class="f">Sampai detik</label><input type="number" id="rvB" min="0.1" max="10" step="0.1" placeholder="4"></div></div>
+    <div class="row" style="margin-top:12px"><button class="btn primary" id="rvGo">✂ Revisi bagian ini</button></div>`);
+  $("#rvGo").onclick = async () => {
+    const a = parseFloat($("#rvA").value), b = parseFloat($("#rvB").value);
+    if (!(a >= 0) || !(b > a)) { toast("Isi detik mulai dan akhir (akhir harus lebih besar).", "bad"); return; }
+    const inputs = { video: video.split("/").pop(), revisi: `${a}-${b}` };
+    try {
+      await gh(repoPath(`/actions/workflows/${WORKFLOW}/dispatches`), { method: "POST", body: { ref: BRANCH, inputs } });
+      closeModal(); toast(`Revisi detik ${a}-${b} dimulai. Pantau di tab Proses.`, "ok"); setTimeout(() => showTab("proses"), 800);
+    } catch (e) { toast(e.message, "bad"); }
+  };
   $("#rGo").onclick = async () => {
     const inputs = { video: video.split("/").pop() };
     const o = $("#rOrang").value, mu = $("#rMulai").value.trim(), du = $("#rDur").value.trim(), lo = $("#rLoop").value;
