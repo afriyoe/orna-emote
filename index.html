@@ -294,6 +294,11 @@
         <button class="btn" id="vAdd" style="width:100%;margin-top:10px">＋ Tambah penari</button>
 
         <h2 style="margin-top:22px">Pengaturan video</h2>
+        <label class="f">Lokasi</label>
+        <select id="vLoc">
+          <option value="ocean" selected>🌊 Lautan Piano</option>
+          <option value="garage">🏎️ Garasi Malam (hujan, mobil sport)</option>
+        </select>
         <label class="f">Durasi rekaman (detik)</label>
         <input type="number" id="vDur" min="5" max="170" value="30">
         <label class="row small" style="margin-top:12px;gap:8px"><input type="checkbox" id="vChange" checked> Ganti pakaian</label>
@@ -1120,7 +1125,7 @@ function vJob() {
   return {
     id, status: "pending", created: new Date().toISOString(),
     duration: Math.max(5, Math.min(170, parseInt($("#vDur").value) || 30)),
-    change: $("#vChange").checked, switchMode: +$("#vSwitch").value, brand: $("#vBrand").checked, brandPct: +$("#vBrandPct").value,
+    location: $("#vLoc").value, change: $("#vChange").checked, switchMode: +$("#vSwitch").value, brand: $("#vBrand").checked, brandPct: +$("#vBrandPct").value,
     products: $("#vProducts").checked, productPct: +$("#vProductPct").value, dancers,
   };
 }
