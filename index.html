@@ -765,9 +765,9 @@ function resetCreate(clearMsg = true) {
 
 // ---------- runs ----------
 function runStatus(r) {
-  if (r.status !== "completed") return `<span class="status"><span class="spin"></span>${r.status === "queued" ? "Antre" : "Berjalan"}</span>`;
+  if (r.status !== "completed") return `<span class="status"><span class="spin"></span>${r.status === "in_progress" ? "Berjalan" : "Antre"}</span>`;
   return { success: '<span class="chip ok">✅ Berhasil</span>', failure: '<span class="chip bad">❌ Gagal</span>',
-           cancelled: '<span class="chip" title="Video dari run ini tetap diproses di run berikutnya">⏹ Digabung ke antrean</span>', skipped: '<span class="chip">Dilewati</span>' }[r.conclusion]
+           cancelled: '<span class="chip" title="Video yang belum punya emote ikut diproses di run berikutnya, kecuali dikeluarkan dari antrean">⏹ Dibatalkan</span>', skipped: '<span class="chip">Dilewati</span>' }[r.conclusion]
          || `<span class="chip">${esc(r.conclusion)}</span>`;
 }
 async function loadRuns() {
@@ -785,7 +785,9 @@ async function loadRuns() {
         <td class="small">${fmtTime(started)}</td><td class="small">${fmtDur(end - new Date(started))}</td>
         <td style="white-space:nowrap"><a href="${esc(x.html_url)}" target="_blank" rel="noopener" class="small">log ↗</a>
           ${x.status === "completed" && ["failure", "cancelled", "timed_out", "startup_failure"].includes(x.conclusion)
-            ? ` <button class="btn" style="padding:3px 9px;font-size:12px" data-rerun="${x.id}">↻ Coba lagi</button>` : ""}</td></tr>`;
+            ? ` <button class="btn" style="padding:3px 9px;font-size:12px" data-rerun="${x.id}">↻ Coba lagi</button>` : ""}
+          ${x.status !== "completed"
+            ? ` <button class="btn danger" style="padding:3px 9px;font-size:12px" data-cancel="${x.id}" data-running="${x.status === "in_progress" ? 1 : 0}">${x.status === "in_progress" ? "⏹ Batalkan" : "✕ Keluarkan dari antrean"}</button>` : ""}</td></tr>`;
     }).join("") : `<tr><td colspan="6" class="empty">Belum ada proses.</td></tr>`;
     const active = runs.some(x => x.status !== "completed");
     loadPending(runs);
@@ -815,13 +817,57 @@ async function loadPending(runs) {
       const base = f.name.replace(/\.[^.]+$/, "");
       if (!byName[base] || /\.(url|link)$/i.test(byName[base])) byName[base] = f.name;   // prefer the video file
     });
-    const wait = Object.entries(byName).filter(([b]) => !done.has(b));
-    state._pendHtml = wait.length ? `<div class="small muted" style="margin-bottom:6px">Belum punya emote:</div><div class="chips">` + wait.map(([b, f]) =>
-      busy.some(t => t.includes(b)) ? `<span class="chip"><span class="spin"></span> ${esc(b)} — sedang diproses</span>`
-      : emoteBusy ? `<span class="chip info">⏳ ${esc(b)} — dalam antrean</span>`
-        : `<span class="chip warn">${esc(b)} <button class="btn" style="padding:2px 8px;font-size:12px;margin-left:6px" data-runvid="${esc(f)}">▶ Proses</button></span>`).join(" ") + `</div>` : "";
+    const skip = await readSkip();
+    state._skip = skip;
+    const wait = Object.entries(byName).filter(([b]) => !done.has(b) && !skip.has(b));
+    const out = Object.entries(byName).filter(([b]) => skip.has(b));
+    const sb = (attr, val, label, cls = "") => `<button class="btn ${cls}" style="padding:2px 8px;font-size:12px;margin-left:6px" ${attr}="${esc(val)}">${label}</button>`;
+    state._pendHtml = (wait.length ? `<div class="small muted" style="margin-bottom:6px">Belum punya emote:</div><div class="chips">` + wait.map(([b, f]) =>
+      busy.some(t => t.includes(b)) ? `<span class="chip"><span class="spin"></span> ${esc(b)} — sedang diproses${sb("data-skipvid", b, "✕ Keluarkan", "danger")}</span>`
+      : emoteBusy ? `<span class="chip info">⏳ ${esc(b)} — dalam antrean${sb("data-skipvid", b, "✕ Keluarkan", "danger")}</span>`
+        : `<span class="chip warn">${esc(b)}${sb("data-runvid", f, "▶ Proses")}${sb("data-skipvid", b, "✕ Keluarkan", "danger")}</span>`).join(" ") + `</div>` : "")
+      + (out.length ? `<div class="small muted" style="margin:10px 0 6px">Dikeluarkan dari antrean (tidak diproses otomatis):</div><div class="chips">` + out.map(([b, f]) =>
+        `<span class="chip">${esc(b)}${sb("data-unskip", b, "↩ Masukkan lagi")}${sb("data-runvid", f, "▶ Proses")}</span>`).join(" ") + `</div>` : "");
   } catch { state._pendHtml = ""; }
   box.innerHTML = state._pendHtml; box.classList.toggle("hidden", !state._pendHtml);
+}
+// ---------- queue control: cancel runs, take videos out of the queue ----------
+const SKIP_FILE = "antrean_dikeluarkan.txt";
+async function readSkip() {
+  try {
+    const t = await rawFile(SKIP_FILE, "text");
+    return new Set(String(t).split(/\r?\n/).map(x => x.trim()).filter(x => x && !x.startsWith("#")).map(x => x.replace(/\.[^.]+$/, "")));
+  } catch (e) { if (e.status === 404) return new Set(); throw e; }
+}
+async function writeSkip(set, msg) {
+  const body = "# Video yang dikeluarkan dari antrean: tidak diproses otomatis (hanya kalau diproses manual).\n# Satu nama per baris. Diatur dari dashboard tab Proses.\n" + [...set].sort().join("\n") + "\n";
+  await commitFiles([{ path: SKIP_FILE, base64: textB64(body) }], msg);
+}
+async function cancelRun(id, running, btn) {
+  const q = running === "1"
+    ? "Batalkan proses yang sedang berjalan? Hasil yang belum selesai tidak disimpan. Video yang belum punya emote akan ikut proses berikutnya, kecuali kamu keluarkan dari antrean."
+    : "Keluarkan proses ini dari antrean? Video yang belum punya emote tetap ikut proses berikutnya, kecuali kamu keluarkan dari antrean (tombol ✕ di daftar video).";
+  if (!confirm(q)) return;
+  btn.disabled = true;
+  try { await gh(repoPath(`/actions/runs/${id}/cancel`), { method: "POST" }); toast(running === "1" ? "Dibatalkan." : "Dikeluarkan dari antrean.", "ok"); setTimeout(loadRuns, 3000); }
+  catch (e) { toast(e.message, "bad"); btn.disabled = false; }
+}
+async function skipVideo(base, btn) {
+  if (!confirm(`Keluarkan "${base}" dari antrean? Video ini tidak akan diproses otomatis (bisa dimasukkan lagi kapan saja).`)) return;
+  btn.disabled = true;
+  try {
+    const set = await readSkip(); set.add(base);
+    await writeSkip(set, `Antrean: keluarkan ${base}`);
+    toast("Dikeluarkan dari antrean: " + base, "ok"); state._pendAt = 0; setTimeout(loadRuns, 1500);
+  } catch (e) { toast(e.message, "bad"); btn.disabled = false; }
+}
+async function unskipVideo(base, btn) {
+  btn.disabled = true;
+  try {
+    const set = await readSkip(); set.delete(base);
+    await writeSkip(set, `Antrean: masukkan lagi ${base}`);
+    toast("Dimasukkan lagi ke antrean: " + base + " (ikut proses berikutnya)", "ok"); state._pendAt = 0; setTimeout(loadRuns, 1500);
+  } catch (e) { toast(e.message, "bad"); btn.disabled = false; }
 }
 async function rerun(id, btn) {
   btn.disabled = true;
@@ -831,6 +877,10 @@ async function rerun(id, btn) {
 async function runVideo(file, btn) {
   btn.disabled = true;
   try {
+    const base = file.replace(/\.[^.]+$/, "");
+    if (state._skip && state._skip.has(base)) {          // processing by hand puts it back in the queue
+      const set = await readSkip(); set.delete(base); await writeSkip(set, `Antrean: masukkan lagi ${base}`);
+    }
     await gh(repoPath(`/actions/workflows/${WORKFLOW}/dispatches`), { method: "POST", body: { ref: BRANCH, inputs: { video: file } } });
     toast("Diproses: " + file, "ok"); state._pendAt = 0; setTimeout(loadRuns, 3000);
   } catch (e) { toast(e.message, "bad"); btn.disabled = false; }
@@ -958,6 +1008,9 @@ document.addEventListener("click", (e) => {
   else if (t.dataset.promo) promoDialog(t.dataset.promo, parseInt(t.dataset.people, 10) || 0);
   else if (t.dataset.del) deleteDialog(t.dataset.del, t.dataset.video);
   else if (t.dataset.rerun) rerun(t.dataset.rerun, t);
+  else if (t.dataset.cancel) cancelRun(t.dataset.cancel, t.dataset.running, t);
+  else if (t.dataset.skipvid) skipVideo(t.dataset.skipvid, t);
+  else if (t.dataset.unskip) unskipVideo(t.dataset.unskip, t);
   else if (t.dataset.runvid) runVideo(t.dataset.runvid, t);
   else if (t.dataset.trendmake !== undefined) trendMake(parseInt(t.dataset.trendmake, 10));
   else if (t.hasAttribute("data-close")) closeModal();
