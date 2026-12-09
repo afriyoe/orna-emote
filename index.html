@@ -101,6 +101,36 @@
 </style>
 </head>
 <body>
+<div id="gate" style="position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:#0d1117">
+  <form id="gateForm" style="background:#161b22;border:1px solid #30363d;border-radius:12px;padding:28px;width:min(320px,90vw);text-align:center;font-family:system-ui,sans-serif;color:#e6edf3">
+    <div style="font-size:20px;font-weight:700;margin-bottom:6px">ORNA <span style="color:#f778ba">Emote</span> Maker</div>
+    <div style="font-size:13px;color:#8b949e;margin-bottom:16px">Masukkan sandi untuk membuka dashboard</div>
+    <input id="gatePw" type="password" inputmode="numeric" autocomplete="current-password" placeholder="Sandi" style="width:100%;box-sizing:border-box;padding:10px;border-radius:8px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;font-size:16px;text-align:center">
+    <button type="submit" style="margin-top:12px;width:100%;padding:10px;border:0;border-radius:8px;background:#238636;color:#fff;font-weight:600;font-size:15px;cursor:pointer">Buka</button>
+    <div id="gateErr" style="color:#f85149;font-size:13px;margin-top:10px;min-height:16px"></div>
+  </form>
+</div>
+<script>
+(function () {
+  var HASH = "2a58589290562a2f9d8d0e2920d6d4937bdbe1c93ecee1a89802d195353f459b", KEY = "orna_dash_gate";
+  var gate = document.getElementById("gate");
+  function ok() { gate.remove(); document.documentElement.style.overflow = ""; }
+  function get() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
+  function put(v) { try { localStorage.setItem(KEY, v); } catch (e) {} }
+  async function sha(t) {
+    var b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t));
+    return Array.from(new Uint8Array(b)).map(function (x) { return x.toString(16).padStart(2, "0"); }).join("");
+  }
+  if (get() === HASH) { ok(); return; }
+  document.documentElement.style.overflow = "hidden";
+  document.getElementById("gateForm").addEventListener("submit", async function (e) {
+    e.preventDefault();
+    var h = await sha("orna-emote:" + document.getElementById("gatePw").value.trim());
+    if (h === HASH) { put(h); ok(); } else { document.getElementById("gateErr").textContent = "Sandi salah"; }
+  });
+  document.getElementById("gatePw").focus();
+})();
+</script>
 <header>
   <div class="bar">
     <div class="logo">ORNA <span>Emote</span> Maker</div>
